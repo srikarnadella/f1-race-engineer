@@ -1752,6 +1752,9 @@ kbd { justify-self: start; padding: 2px 8px; border-radius: 4px; background: #26
 .prf__workon li::marker { color: var(--act); }
 
 /* Strategy sandbox (widgets-strategy.js W.sandbox): the garage before a race. */
+/* Its parts sit straight in the card body: natural height and a scroll, not equal flex shares (the chart overflowed onto the editor). */
+.card--sandbox .card__body { container-type: normal; overflow-y: auto; }
+.card--sandbox .card__body > * { flex: none; }
 .sbx__head { margin: 0 0 6px; color: var(--muted); }
 .sbx__engineer { margin: 0 0 18px; font-size: 1.15rem; font-weight: 700; }
 .sbx__title { margin: 0 0 8px; font-size: 1.05rem; font-weight: 750; color: var(--muted); }
