@@ -52,9 +52,9 @@ function neighboursHavePace(snap) {
   return [ahead, behind].every((c) => !c || c.gapTrendMsPerLap != null);
 }
 
-async function replay(file, { onTick, everyMs = TICK_MS }) {
+async function replay(file, { onTick, everyMs = TICK_MS, store = null, setups = null }) {
   let clock = EPOCH;
-  const pipeline = createPipeline({ now: () => clock, source: 'demo' });
+  const pipeline = createPipeline({ now: () => clock, source: 'demo', store, setups });
   let lastTick = -Infinity;
   let t0 = null;
   const origWarn = console.warn;
@@ -110,12 +110,30 @@ const debriefSessions = (debrief, dir) => debrief.view().sessions.filter((x) => 
 
 // A real race: the live screens for the player's race laps [from, to], the
 // Debrief for all of it. Written to site/race-data/ (committed).
-async function buildRace(raceDir, [from, to]) {
+// The race store and setup sheet in dataDir (the app's data folder) give the garage screens their briefing and setup.
+// The store is copied first: the replay saves the session to it, and the real one must not change.
+function garageSources(dataDir) {
+  if (!dataDir) return {};
+  const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'undercut-site-'));
+  for (const f of ['race.db', 'race.db-wal']) if (fs.existsSync(path.join(dataDir, f))) fs.copyFileSync(path.join(dataDir, f), path.join(tmp, f));
+  const store = fs.existsSync(path.join(tmp, 'race.db')) ? require('../src/data/store').openStore(path.join(tmp, 'race.db')) : null;
+  const setupsFile = path.join(dataDir, 'setups.json');
+  return { store, setups: fs.existsSync(setupsFile) ? JSON.parse(fs.readFileSync(setupsFile, 'utf8')) : null };
+}
+
+async function buildRace(raceDir, [from, to], dataDir) {
   const file = ['packets.f1log.gz', 'packets.f1log'].map((f) => path.join(raceDir, f)).find((f) => fs.existsSync(f));
   if (!file) throw new Error(`no packets.f1log(.gz) in ${raceDir}`);
   console.log(`[site] replaying ${path.relative(ROOT, file)} (takes a minute)...`);
   const live = sampler((snap) => snap.session && snap.session.sessionType === RACE && snap.player.currentLapNum >= from && snap.player.currentLapNum <= to);
-  const race = await replay(file, { onTick: live.onTick });
+  // The garage screens (Briefing, Setup, Tyres, Race plan) show the grid: the last tick before lap 1 with a race plan.
+  let grid = null;
+  const onTick = (t) => {
+    live.onTick(t);
+    const s = t.snap;
+    if (s.player && s.session && s.session.sessionType === RACE && s.player.currentLapNum <= 1 && s.analysis && s.analysis.racePlan && s.analysis.racePlan.inputs) grid = s;
+  };
+  const race = await replay(file, { onTick, ...garageSources(dataDir) });
   if (!live.frames.length) throw new Error(`no race laps ${from}-${to} in ${raceDir}`);
   // Open on track: a demo that starts in the pit lane reads as a frozen dashboard.
   const onTrack = live.frames.findIndex((fr) => !fr.s.player.pitStatus);
@@ -134,6 +152,11 @@ async function buildRace(raceDir, [from, to]) {
   fs.writeFileSync(path.join(RACE_OUT, 'snapshots.json.gz'), zlib.gzipSync(JSON.stringify(frames, round), { level: 9 }));
   write('sessions.json', debriefSessions(race.debrief, RACE_OUT), RACE_OUT);
   write('models-tyre.json', live.tyre(), RACE_OUT);
+  if (grid) {
+    const { updatedAtMs, field, debrief, ...rest } = grid;
+    const at = field.findIndex((c) => c.isPlayer);
+    write('garage.json', { ...rest, source: 'demo', capturing: false, field: field.slice(Math.max(0, at - FIELD_EACH_SIDE), at + FIELD_EACH_SIDE + 1) }, RACE_OUT);
+  }
   console.log(`[site] race: ${frames.length} snapshots (laps ${from}-${to}), ${kb(fs.statSync(path.join(RACE_OUT, 'snapshots.json.gz')).size)} gzipped`);
 }
 
@@ -152,7 +175,8 @@ async function main() {
   const raceIdx = args.indexOf('--race');
   const lapsIdx = args.indexOf('--laps');
   const laps = (lapsIdx >= 0 ? args[lapsIdx + 1] : '11-16').split('-').map(Number);
-  if (raceIdx >= 0) await buildRace(path.resolve(args[raceIdx + 1]), laps);
+  const dataIdx = args.indexOf('--data');
+  if (raceIdx >= 0) await buildRace(path.resolve(args[raceIdx + 1]), laps, dataIdx >= 0 ? path.resolve(args[dataIdx + 1]) : null);
 
   fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(OUT, { recursive: true });
@@ -164,6 +188,7 @@ async function main() {
     sessions = JSON.parse(fs.readFileSync(path.join(RACE_OUT, 'sessions.json'), 'utf8'));
     tyre = JSON.parse(fs.readFileSync(path.join(RACE_OUT, 'models-tyre.json'), 'utf8'));
     fs.cpSync(path.join(RACE_OUT, 'api'), path.join(OUT, 'api'), { recursive: true });
+    if (fs.existsSync(path.join(RACE_OUT, 'garage.json'))) fs.copyFileSync(path.join(RACE_OUT, 'garage.json'), path.join(OUT, 'garage.json'));
   } else {
     ({ frames, sessions, tyre } = await buildSynthetic());
   }
@@ -181,6 +206,9 @@ async function main() {
     overtake = null;
   }
   write('api/models.json', { overtake, tyre });
+  // 4. The Race plan tab prices plans in the browser with the bridge's own code (racePlan.js has no requires).
+  const planSrc = fs.readFileSync(path.join(ROOT, 'src', 'analysis', 'racePlan.js'), 'utf8');
+  fs.writeFileSync(path.join(OUT, 'race-plan.js'), `(function () {\nvar module = { exports: {} };\n${planSrc}\nwindow.RacePlan = module.exports;\n})();\n`);
   console.log(`[site] written to ${path.relative(ROOT, OUT)}`);
 }
 

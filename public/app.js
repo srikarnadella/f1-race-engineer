@@ -34,6 +34,8 @@
   // requests are answered from files saved alongside it.
   const RECORDED = location.hostname.endsWith('.github.io') || new URLSearchParams(location.search).has('recorded');
   const DEMO_DATA = 'demo-data/';
+  // The recorded demo's grid snapshot (briefing, setup, tyre sets, race plan), shown on the Garage screens; null without one.
+  let recordedGarage = null;
   if (RECORDED) {
     const realFetch = window.fetch.bind(window);
     window.fetch = (url, ...rest) => {
@@ -47,6 +49,11 @@
             // Your best lap against a rival's: saved for each rival lap offered.
             : u.pathname.endsWith('/compare') && !p.has('a') && /^r\d+$/.test(p.get('b') || '') ? `compare-${p.get('session')}-${p.get('b')}` : null;
       if (file) return realFetch(`${DEMO_DATA}api/${file}.json`);
+      // The Race plan tab: priced in the browser by the bridge's own code, from the race plan on the grid.
+      const plan = recordedGarage && recordedGarage.analysis && recordedGarage.analysis.racePlan;
+      if (u.pathname.endsWith('/api/plan') && plan && window.RacePlan) {
+        return Promise.resolve(new Response(JSON.stringify(window.RacePlan.sandboxAnswer(plan, p.get('stints'))), { headers: { 'Content-Type': 'application/json' } }));
+      }
       const error = u.pathname.endsWith('/compare') ? 'This recorded demo compares the best lap with the latest one, or with a rival\'s best - the full app compares any two.' : 'Not available in the recorded demo.';
       return Promise.resolve(new Response(JSON.stringify({ error }), { headers: { 'Content-Type': 'application/json' } }));
     };
@@ -874,13 +881,20 @@
 
   // Plays the recording on a loop, at the pace it was recorded.
   function playRecording() {
-    Promise.all([DEMO_DATA + 'snapshots.json', DEMO_DATA + 'debrief.json'].map((u) => fetch(u).then((r) => r.json())))
-      .then(([frames, debrief]) => {
+    const plan = document.createElement('script');
+    plan.src = DEMO_DATA + 'race-plan.js';
+    document.head.append(plan);
+    const garage = fetch(DEMO_DATA + 'garage.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    Promise.all([...[DEMO_DATA + 'snapshots.json', DEMO_DATA + 'debrief.json'].map((u) => fetch(u).then((r) => r.json())), garage])
+      .then(([frames, debrief, grid]) => {
+        recordedGarage = grid;
         socketOpen = true;
         let i = 0;
         const step = () => {
           const frame = frames[i];
-          render({ ...frame.s, updatedAtMs: Date.now(), debrief });
+          // The Garage screens show the grid before the start; the rest play the race.
+          const onGarage = grid && (screens().find((x) => x.id === currentId) || {}).group === 'garage';
+          render({ ...(onGarage ? grid : frame.s), updatedAtMs: Date.now(), debrief });
           const last = i === frames.length - 1;
           setTimeout(step, last ? 2000 : frames[i + 1].t - frame.t);
           i = last ? 0 : i + 1;

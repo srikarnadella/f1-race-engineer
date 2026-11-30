@@ -51,8 +51,12 @@ your phone or tablet. Full steps, options and voice setup: [docs/setup.md](docs/
 
 **As a Windows app:** [download the installer](https://github.com/srikarnadella/f1-race-engineer/releases/latest)
 (Windows 10 or 11, 64-bit; or build it with `npm run app:build`). It puts Undercut on any Windows PC with no Node and no terminal. It opens on a full-window **Home** with a way
-into each part: the live dashboard; **Race analysis** (every saved session in depth: pace, lap vs lap
-telemetry, head to head with any car, the strategy calls graded, and every race together: pace per track, tyre wear, the calls); **Ask the race**, a chat about your
+into each part: the live dashboard (in the garage, your setup against your setups library, your tyre sets and a **Race plan**
+tab that prices your own strategy; in qualifying, the knockout line, your ideal lap and a **Map** of where the time went; in the race,
+**undercut, cover and overcut** calls, graded afterwards); **Race analysis** (every saved session in depth: a **Review** of your plan against your stops,
+the radio and three things to work on that return in the next Briefing at that track; **Battles**; pace, lap vs lap
+telemetry, head to head with any car, the strategy calls graded, and every race together: pace per track, tyre wear, the calls); the **Driver profile**
+(your pace, consistency, tyre wear, starts and passes against the cars in the same races); **Ask the race**, a chat about your
 races answered by a small model on your own PC through [Ollama](https://ollama.com/download), with charts,
 the evidence behind each answer, a summary of the race, your stops priced against the field's, tyre pace stint by stint, the laps that cost time and why, race pace across the field, the engineer's calls graded, and coaching (corners, lift and coast, brake bias and diff, battery),
 never while you race; **Storage** for saved sessions and recordings (replay, analyze, delete, disk use);
@@ -99,6 +103,6 @@ instead of pretending. Every number is in [docs/accuracy.md](docs/accuracy.md); 
 
 Node.js (no framework, no build step), Electron for the Windows app, WebSockets, SQLite, and plain HTML/CSS/JavaScript for the
 dashboard. The models are written from scratch in JavaScript, except the overtake model: LightGBM, trained in
-Python and run in the app from its exported trees. Nearly 600 tests, ESLint and a TypeScript check run on every push.
+Python and run in the app from its exported trees. 1,037 tests, ESLint and a TypeScript check run on every push.
 
 Fan project. Not affiliated with Formula 1, the FIA or Electronic Arts. MIT license.

@@ -10,6 +10,8 @@ interface Window {
   Spread: any;
   RaceTuning?: { drawMinMs: number };
   RaceDesktop?: any;
+  // Only in the recorded demo website: src/analysis/racePlan.js, loaded from demo-data/race-plan.js.
+  RacePlan?: any;
   // Only in the desktop app window (desktop/preload.js).
   undercut?: any;
 }

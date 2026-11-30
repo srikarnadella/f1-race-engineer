@@ -73,7 +73,7 @@
     .gh { align-self: stretch; display: flex; align-items: center; padding-left: 16px; border-left: 1px solid var(--line); color: var(--muted); text-decoration: none; }
     [role="tabpanel"][hidden] { display: none; }
 
-    /* A section code bar: [ 01 // LIVE DEMO ] ...... a real fact at the right. */
+    /* A section code bar: [ LIVE DEMO ] ...... a real fact at the right. */
     .bar { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 10px var(--gutter); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font: 500 var(--micro)/1.3 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; }
     .bar span:first-child { color: var(--red); }
     .bar span:last-child { color: var(--muted); }
@@ -153,21 +153,23 @@
     .app-note { margin-top: 18px; color: var(--muted); font-size: 0.95rem; }
     .app-list { margin: 24px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
     .app-list b { color: var(--text); }
-    .app-pics { display: flex; flex-direction: column; min-width: 0; }
-    .app-main { margin: 0; }
-    .app-main img { display: block; width: 100%; height: auto; }
-    .app .shots { grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 0; }
-    .app .shots img { aspect-ratio: 16 / 10; }
+    .app-pics { display: flex; flex-direction: column; min-width: 0; position: sticky; top: 52px; align-self: start; }
+    .car-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+    .car-track::-webkit-scrollbar { display: none; }
+    .car-track figure { flex: 0 0 100%; margin: 0; scroll-snap-align: start; }
+    .car-track img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top left; }
+    .car-track figcaption { padding: 12px var(--gutter) 0; font-size: 0.95rem; color: var(--muted); }
+    .car-track figcaption b { color: var(--text); }
+    .car-nav { display: flex; align-items: center; justify-content: space-between; padding: 8px var(--gutter) 16px; font: 500 var(--micro)/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; }
+    .car-nav button { min-height: 44px; padding: 0 12px; background: none; border: 0; color: var(--text); font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; transition: color 120ms linear; }
+    .car-nav button:hover { color: var(--red); }
+    .car-count { color: var(--muted); }
     .story { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
     .story-steps, .story-stage { display: contents; }
     .beat, .state { background: var(--bg); }
     .beat { padding: 24px var(--gutter) 28px; }
     .beat[data-state="0"] { order: 1; } .beat[data-state="1"] { order: 2; } .beat[data-state="2"] { order: 3; }
     .state[data-state="0"] { order: 4; } .state[data-state="1"] { order: 5; } .state[data-state="2"] { order: 6; }
-    .beat::before { display: block; margin-bottom: 18px; font: 500 var(--micro)/1 var(--mono); letter-spacing: 0.08em; color: var(--red); }
-    .beat[data-state="0"]::before { content: "[ STEP 1 / PC ]"; }
-    .beat[data-state="1"]::before { content: "[ STEP 2 / GAME ]"; }
-    .beat[data-state="2"]::before { content: "[ STEP 3 / TABLET ]"; }
     .beat h3 { font-size: clamp(1.4rem, 1rem + 1vw, 2rem); line-height: 1.15; text-transform: uppercase; letter-spacing: -0.005em; }
     .beat p { margin-top: 14px; }
     .state { display: grid; place-items: center; padding: 20px var(--gutter); background: var(--panel); }
@@ -256,13 +258,10 @@
     .more { color: var(--muted); font: 500 var(--micro)/1.6 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; }
 
     /* ===== Engineering ===== */
-    .sec { margin-top: 96px; border-top: 1px solid var(--line); counter-increment: sec; }
-    #page-tech { counter-reset: sec 1; }
+    .sec { margin-top: 96px; border-top: 1px solid var(--line); }
     .sec > h2 { padding-top: 32px; }
-    .sec > h2::before { content: "[ 0" counter(sec) " // ENGINEERING ]"; display: block; margin-bottom: 20px; font: 500 var(--micro)/1 var(--mono); letter-spacing: 0.08em; color: var(--red); }
     .sec > .lead { margin-bottom: 0; }
     .sec > .more { padding: 16px var(--gutter) 0; }
-    .ask-sec > h2::before { content: "[ 02 // AFTER THE RACE ]"; }
     .shots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
     .shots figure { background: var(--bg); }
     .shots img { aspect-ratio: 4 / 3; width: 100%; object-fit: cover; object-position: top left; }
@@ -335,8 +334,8 @@
       .spec { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .show { grid-template-columns: minmax(0, 1fr); }
       .app { grid-template-columns: minmax(0, 1fr); }
+      .app-pics { position: static; }
       .app-copy { border-right: 0; }
-      .app .shots { grid-template-columns: minmax(0, 1fr); }
       .show-list, .stage { display: none; }
       .phone-shot { display: block; margin-bottom: 18px; border: 1px solid var(--line); }
       .show-copy { border-right: 0; }
@@ -425,7 +424,7 @@
       </section>
 
       <section class="show" id="watch" aria-label="The real app, replaying the race">
-        <div class="bar"><span>[ 01 // LIVE DEMO ]</span><span>REPLAY · BARCELONA · LAPS 20-22 OF 23 · F1 26</span></div>
+        <div class="bar"><span>[ LIVE DEMO ]</span><span>REPLAY · BARCELONA · LAPS 20-22 OF 23 · F1 26</span></div>
         <div class="show-list" role="group" aria-label="Demo screens">
           <button data-screen="drive" type="button">Drive</button>
           <button data-screen="battle" type="button">Battle</button>
@@ -443,29 +442,32 @@
       </section>
 
       <section class="app" id="app" aria-labelledby="app-h">
-        <div class="bar"><span>[ 02 // WINDOWS APP ]</span><span>ONE INSTALLER · WINDOWS 10 OR 11, 64-BIT · 123 MB</span></div>
+        <div class="bar"><span>[ WINDOWS APP ]</span><span>ONE INSTALLER · WINDOWS 10 OR 11, 64-BIT · 123 MB</span></div>
         <div class="app-copy">
           <h2 id="app-h" data-reveal>Windows app</h2>
-          <p data-reveal style="--i:1">The same engineer in one installer: no Node.js, no terminal. It opens on Home, with the live dashboard for the race and a place for everything after it.</p>
+          <p data-reveal style="--i:1">The same engineer in one installer: no Node.js, no terminal. The whole weekend, from the garage to the review.</p>
           <ul class="app-list" data-reveal style="--i:2">
-            <li><b>Race analysis.</b> Every saved session: pace, any lap against another, head to head with any car, the calls graded, and every race together.</li>
-            <li><b>Ask the race.</b> Questions about a race in plain words, from a summary to whether your stop was good, answered by a small model on your own PC through <a href="https://ollama.com/download">Ollama</a>. Never while you race.</li>
-            <li><b>Storage and Connect.</b> Sessions and recordings, disk use, the game's settings and a QR code for your phone.</li>
+            <li><b>Garage.</b> Setup, tyre sets, and a Race plan priced lap by lap.</li>
+            <li><b>Qualifying.</b> The gap to the cut, your ideal lap, a Map of the time.</li>
+            <li><b>Race.</b> BOX to undercut or cover, PUSH to overcut, graded after.</li>
+            <li><b>After.</b> A Review, your battles, and Ask the race through <a href="https://ollama.com/download">Ollama</a>.</li>
+            <li><b>You.</b> A driver profile against the field, race after race.</li>
           </ul>
           <a class="button button-big" href="https://github.com/srikarnadella/f1-race-engineer/releases/latest/download/Undercut-Setup.exe">Download for Windows</a>
           <p class="app-note">Free, MIT license. The installer isn't code-signed yet, so Windows asks first: <i>More info → Run anyway</i>. Everything stays on your PC. <a href="https://github.com/srikarnadella/f1-race-engineer/blob/main/docs/setup.md#the-windows-app">The app's guide</a></p>
         </div>
-        <div class="app-pics">
-        <figure class="app-main" data-reveal style="--i:1"><img src="img/app-ask.png" width="1440" height="900" alt="Ask the race in the Windows app: asked where lap 22 lost time against the best lap at Barcelona, the answer and a speed chart of the two laps with the corners that cost the most" loading="lazy" decoding="async"></figure>
-        <div class="shots">
-          <figure data-reveal><img src="img/app-home.jpg" width="1440" height="900" alt="The app's Home: the live dashboard, Race analysis, Ask the race, Storage, and Connect and record" loading="lazy" decoding="async"><figcaption><b>Home.</b> One way into each part, with what's in it.</figcaption></figure>
-          <figure data-reveal style="--i:1"><img src="img/app-analysis.png" width="1440" height="900" alt="Race analysis: lap 22 against lap 14 at Barcelona, the time gap, speed, throttle and brake on one distance axis" loading="lazy" decoding="async"><figcaption><b>Race analysis.</b> Lap 22 against the best lap at Barcelona: 1.505 s, and where it went.</figcaption></figure>
-        </div>
+        <div class="app-pics carousel" data-reveal style="--i:1" role="region" aria-roledescription="carousel" aria-label="The Windows app">
+          <div class="car-track" tabindex="0">
+            <figure aria-roledescription="slide" aria-label="1 of 3"><img src="img/app-ask.png" width="1440" height="900" alt="Ask the race in the Windows app: asked where lap 22 lost time against the best lap at Barcelona, the answer and a speed chart of the two laps with the corners that cost the most" decoding="async"><figcaption><b>Ask the race.</b> Where lap 22 lost time, answered from the recording.</figcaption></figure>
+            <figure aria-roledescription="slide" aria-label="2 of 3"><img src="img/app-home.jpg" width="1440" height="900" alt="The app's Home: the live dashboard, Race analysis, Ask the race, Storage, and Connect and record" loading="lazy" decoding="async"><figcaption><b>Home.</b> One way into each part, with what's in it.</figcaption></figure>
+            <figure aria-roledescription="slide" aria-label="3 of 3"><img src="img/app-analysis.png" width="1440" height="900" alt="Race analysis: lap 22 against lap 14 at Barcelona, the time gap, speed, throttle and brake on one distance axis" loading="lazy" decoding="async"><figcaption><b>Race analysis.</b> Lap 22 against the best lap at Barcelona: 1.505 s, and where it went.</figcaption></figure>
+          </div>
+          <div class="car-nav"><button type="button" class="car-prev" aria-label="Previous screenshot">‹ Prev</button><span class="car-count" aria-live="polite">1 / 3</span><button type="button" class="car-next" aria-label="Next screenshot">Next ›</button></div>
         </div>
       </section>
 
       <section class="setup" id="setup">
-        <div class="bar"><span>[ 03 // SET-UP ]</span><span>THE WINDOWS APP OR NODE.JS · ANY BROWSER ON YOUR WI-FI</span></div>
+        <div class="bar"><span>[ SET-UP ]</span><span>THE WINDOWS APP OR NODE.JS · ANY BROWSER ON YOUR WI-FI</span></div>
         <h2>Running in two minutes</h2>
         <div class="story">
           <div class="story-steps">
@@ -500,7 +502,7 @@
       </section>
 
       <section class="proof" aria-labelledby="proof-h">
-        <div class="bar"><span>[ 04 // MEASURED ]</span><span>11 RECORDED RACE SESSIONS · EACH AGAINST THE OBVIOUS GUESS</span></div>
+        <div class="bar"><span>[ MEASURED ]</span><span>11 RECORDED RACE SESSIONS · EACH AGAINST THE OBVIOUS GUESS</span></div>
         <div class="tiles">
           <div class="tile tile-head" data-reveal><h2 id="proof-h">Measured, not claimed</h2><p>11 recorded race sessions. Each prediction is scored against what then happened, next to the obvious guess. <a href="https://github.com/srikarnadella/f1-race-engineer/blob/main/docs/accuracy.md">The full report</a></p></div>
           <div class="tile" data-reveal style="--i:1"><b>2.8</b><span>places off, rejoining after a stop</span><small>The obvious guess ("you keep your place"): 6.4. AI cars stop in waves, so it counts the ones already stopping, and the card shows the places a longer or shorter stop would give.</small></div>
@@ -514,12 +516,12 @@
       </section>
 
       <section class="teaser" aria-labelledby="teaser-h">
-        <div class="bar"><span>[ 05 // WHAT'S NEXT ]</span><span>IN THE ORDER IT WILL BE BUILT</span></div>
+        <div class="bar"><span>[ WHAT'S NEXT ]</span><span>IN THE ORDER IT WILL BE BUILT</span></div>
         <h2 id="teaser-h">What's next</h2>
         <ul class="soon-list">
-          <li data-reveal><span class="tag">Next</span><h3>Share a race</h3><p>One image from the Debrief: the result, the best lap, the stints and the graded calls, ready to post.</p></li>
-          <li data-reveal style="--i:1"><span class="tag">Next</span><h3>More models for Ask the race</h3><p>Llama 3.2 3B and Phi-4-mini scored on the same questions, and a check for an answer that turns a "no" into a "yes".</p></li>
-          <li data-reveal style="--i:2"><span class="tag">Next</span><h3>More calls graded</h3><p>Pit-window calls, fuel saves and undercut offers, in the calls audit.</p></li>
+          <li data-reveal><span class="tag">Next</span><h3>More models for Ask the race</h3><p>Llama 3.2 3B and Phi-4-mini scored on the same questions, and a check for an answer that turns a "no" into a "yes".</p></li>
+          <li data-reveal style="--i:1"><span class="tag">Next</span><h3>Your plan, all race</h3><p>The radio already reads back the plan you picked; the box countdown and pit timing should follow it too.</p></li>
+          <li data-reveal style="--i:2"><span class="tag">Next</span><h3>One rejoin everywhere</h3><p>The pit-timing table and the "If you box now" card can differ by a place; they should agree.</p></li>
         </ul>
         <p class="more"><a href="#next">Everything next, and what shipped</a></p>
       </section>
@@ -528,7 +530,7 @@
     <!-- ============ How it works ============ -->
     <div role="tabpanel" id="page-how" aria-labelledby="tab-how" hidden>
       <section class="page-top">
-        <div class="bar"><span>[ 01 // HOW IT WORKS ]</span><span>SIX STEPS · TEN TIMES A SECOND · UNDER A MILLISECOND</span></div>
+        <div class="bar"><span>[ HOW IT WORKS ]</span><span>SIX STEPS · TEN TIMES A SECOND · UNDER A MILLISECOND</span></div>
         <div class="split">
           <div>
             <h1>From a packet to a call</h1>
@@ -1128,7 +1130,7 @@ lap 15 PUSH ok        right   8 green laps, none fell away</pre>
             </tbody>
           </table>
         </div>
-        <p class="more">50 questions over four recorded races, each right answer read from the race store, not typed in. A later, bigger set that adds the questions above scores Qwen3 1.7B 61 of 70 right with nothing invented in any of the 70. On a 4 GB graphics card (GTX 1650). The check covers numbers, not words: one of the 1.7B's two misses turned a "no" into a "yes". <a href="https://github.com/srikarnadella/f1-race-engineer/blob/main/docs/ask-the-race.md">How it's built and scored</a></p>
+        <p class="more">The table is the first set (3 Nov): 50 questions over four recorded races, each right answer read from the race store, not typed in. The expanded set (4 Nov) adds the questions above, 70 in all; on it Qwen3 1.7B gets 61 right with nothing invented in any of the 70. Qwen3 4B hasn't been scored on it yet. On a 4 GB graphics card (GTX 1650). The check covers numbers, not words: one of the 1.7B's two misses turned a "no" into a "yes". <a href="https://github.com/srikarnadella/f1-race-engineer/blob/main/docs/ask-the-race.md">How it's built and scored</a></p>
       </section>
 
     </div>
@@ -1136,7 +1138,7 @@ lap 15 PUSH ok        right   8 green laps, none fell away</pre>
     <!-- ============ Engineering ============ -->
     <div role="tabpanel" id="page-tech" aria-labelledby="tab-tech" hidden>
       <section class="page-top">
-        <div class="bar"><span>[ 01 // ENGINEERING ]</span><span>THE QUESTIONS · THE DATA · THE MODELS</span></div>
+        <div class="bar"><span>[ ENGINEERING ]</span><span>THE QUESTIONS · THE DATA · THE MODELS</span></div>
         <div class="split">
           <div>
             <h1>Questions it answers</h1>
@@ -1152,12 +1154,16 @@ lap 15 PUSH ok        right   8 green laps, none fell away</pre>
           <table class="tbl">
             <thead><tr><th>The question</th><th>What it takes from the data</th><th>The answer on screen</th></tr></thead>
             <tbody>
-              <tr><td>When do I box, and where do I come out?</td><td>Every car's tyre wear and lap times; what a stop costs here, measured from the field's own stops</td><td>The stop lap, the rejoin position, the one- or two-stop plan raced 1,000 times</td></tr>
+              <tr><td>When do I box, and where do I come out?</td><td>Every car's tyre wear and lap times; what a stop costs here, measured from the field's own stops</td><td>The stop lap, the rejoin position, the one- or two-stop plan raced 1,000 times; your own plan priced in the Race plan tab</td></tr>
+              <tr><td>Undercut, cover, or stay out?</td><td>The gaps to the cars around you, when they're due to stop, your tyre wear and the pit loss</td><td>BOX to undercut or cover, PUSH to overcut, naming the car and the gain</td></tr>
               <tr><td>Who's coming, and where will they try?</td><td>Gaps for all 22 cars sampled on game time; each car's battery; where passes happen at this track</td><td>DEFEND or ATTACK, the chance of a pass, the corner to watch</td></tr>
               <tr><td>Is this damage worth a stop?</td><td>25 mini-sectors per lap, before and after the hit</td><td>Seconds lost per lap, against the cost of a new nose</td></tr>
               <tr><td>When does the rain come, and when do I switch?</td><td>The forecast slots; lap times of the cars already on the other tyre</td><td>Rain in laps, not minutes; the crossover lap</td></tr>
               <tr><td>Do fuel and battery last to the flag?</td><td>Fuel surplus; the battery at every crossing of the line</td><td>Save, deploy, or harvest, and by how much</td></tr>
-              <tr><td>Was that call right?</td><td>Every call made, then the laps that followed</td><td>The calls audit: each call graded after the race</td></tr>
+              <tr><td>Where does my qualifying lap lose time?</td><td>Your best sectors, 25 mini-sectors on every lap, the knockout line</td><td>The gap to the cut, your ideal lap, the track colored by where the time went</td></tr>
+              <tr><td>Is the car oversteering or understeering?</td><td>Steering, speed and pedals at every corner, against your own typical lap</td><td>Where it happens, on or off the throttle, and the setup or differential change to try</td></tr>
+              <tr><td>Was that call right?</td><td>Every call made, then the laps that followed</td><td>The calls audit grades each call; the Review sets your plan against your stops</td></tr>
+              <tr><td>How do I drive against the field?</td><td>Every saved race, compared only with the cars in the same races</td><td>The driver profile: your strengths and what to work on</td></tr>
             </tbody>
           </table>
         </div>
@@ -1256,7 +1262,7 @@ lap 15 PUSH ok        right   8 green laps, none fell away</pre>
         <h2 data-reveal>Tests that find bugs</h2>
         <p class="lead">Not tests that agree with the code.</p>
         <div class="practice">
-          <div data-reveal><h3>Test first, from the intended behavior</h3><p>Nearly 600 tests. Each new rule's test is written from what it should do and seen to fail before the code exists; assertions are never edited to pass. Known weaknesses stay in the suite as <code>todo</code> tests.</p></div>
+          <div data-reveal><h3>Test first, from the intended behavior</h3><p>1,037 tests. Each new rule's test is written from what it should do and seen to fail before the code exists; assertions are never edited to pass. Known weaknesses stay in the suite as <code>todo</code> tests.</p></div>
           <div data-reveal style="--i:1"><h3>Mutation-checked</h3><p>A test only counts once it fails on a planted bug. In the fixes above, 9 of 13 planted bugs were caught at first; each survivor got a test, and all 13 are caught now.</p></div>
           <div data-reveal><h3>Gates in CI</h3><p>Coverage can't drop below 88% of lines; the model backtests can't get worse; and there is a tick-time budget and a contract test that tracks every snapshot field a widget reads.</p></div>
           <div data-reveal style="--i:1"><h3>Real packets, real races</h3><p>Parsers are pinned on packets captured from F1 26; scenario tests replay a scripted race and check each call follows its cause and never comes before it.</p></div>
@@ -1277,7 +1283,7 @@ lap 15 PUSH ok        right   8 green laps, none fell away</pre>
               <tr><td>Race store</td><td>SQLite</td><td>Every session as related tables, for the debrief, race analysis and Ask the race.</td></tr>
               <tr><td>Models</td><td>JavaScript from scratch; LightGBM trained in Python</td><td>The overtake model runs from its exported trees, checked against Python to 1e-9.</td></tr>
               <tr><td>Ask the race</td><td>A local model through Ollama (Qwen3), lookups and a grounding check in the engine</td><td>No API and no key: the race never leaves the PC.</td></tr>
-              <tr><td>Quality</td><td>node:test, jsdom, c8, ESLint, TypeScript on JSDoc, GitHub Actions</td><td>Nearly 600 tests; coverage, the model backtests and a tick-time budget gate every push.</td></tr>
+              <tr><td>Quality</td><td>node:test, jsdom, c8, ESLint, TypeScript on JSDoc, GitHub Actions</td><td>1,037 tests; coverage, the model backtests and a tick-time budget gate every push.</td></tr>
             </tbody>
           </table>
         </div>
@@ -1287,13 +1293,13 @@ lap 15 PUSH ok        right   8 green laps, none fell away</pre>
     <!-- ============ Next steps ============ -->
     <div role="tabpanel" id="page-next" aria-labelledby="tab-next" hidden>
       <section class="page-top soon-page">
-        <div class="bar"><span>[ 01 // NEXT STEPS ]</span><span>WHAT'S BEING BUILT · WHAT SHIPPED</span></div>
+        <div class="bar"><span>[ NEXT STEPS ]</span><span>WHAT'S BEING BUILT · WHAT SHIPPED</span></div>
         <h1>What's next</h1>
         <p class="lead">In the order it will be built. Each step is written as a test before it's code.</p>
         <ul class="soon-list">
-          <li data-reveal><span class="tag">Next</span><h3>Share a race</h3><p>One image from the Debrief: the result, the best lap, the stints and the graded calls, ready to post.</p></li>
-          <li data-reveal style="--i:1"><span class="tag">Next</span><h3>More models for Ask the race</h3><p>Llama 3.2 3B and Phi-4-mini scored on the same questions, more questions whose answer is "no", and a check for an answer that turns a "no" into a "yes".</p></li>
-          <li data-reveal style="--i:2"><span class="tag">Next</span><h3>More calls graded</h3><p>The calls audit grades pushes, tyre warnings, stops for damage or under a safety car, and weather calls today; pit-window calls, fuel saves and undercut offers are next.</p></li>
+          <li data-reveal><span class="tag">Next</span><h3>More models for Ask the race</h3><p>Llama 3.2 3B and Phi-4-mini scored on the same questions, more questions whose answer is "no", and a check for an answer that turns a "no" into a "yes".</p></li>
+          <li data-reveal style="--i:1"><span class="tag">Next</span><h3>Your plan, all race</h3><p>The race-plan radio call already reads back the plan you picked in the garage; the box countdown and pit timing should follow it too, not only the field.</p></li>
+          <li data-reveal style="--i:2"><span class="tag">Next</span><h3>Pit-window calls graded</h3><p>The calls audit grades pushes, tyre warnings, fuel, stops for damage or under a safety car, weather, and the undercut, cover and overcut calls; pit-window calls wait for a recorded race that has one.</p></li>
           <li data-reveal style="--i:3"><span class="tag">Next</span><h3>One rejoin everywhere</h3><p>The pit-timing table models its own rejoin and can differ from the "If you box now" card by a place; they should agree.</p></li>
           <li data-reveal style="--i:4"><span class="tag">Later</span><h3>Rain strategy</h3><p>How intermediates wear, and pit timing that knows the track is drying. It needs a recording of a race on a drying track first.</p></li>
           <li data-reveal style="--i:5"><span class="tag">Later</span><h3>Online races</h3><p>Measure which telemetry the game hides for human drivers, and make the rival-stop and attack calls hold up without it.</p></li>
@@ -1301,8 +1307,10 @@ lap 15 PUSH ok        right   8 green laps, none fell away</pre>
         </ul>
         <h2 class="soon-sub">Shipped</h2>
         <ul class="soon-list">
-          <li data-reveal><span class="tag">0.1.0</span><h3>The Windows app</h3><p>One installer: Home, the live dashboard, Race analysis, Ask the race, Storage and Connect. <a href="#app">Download</a></p></li>
-          <li data-reveal style="--i:1"><span class="tag">0.1.0</span><h3>Ask the race</h3><p>Questions about a race in plain words, answered on your PC: 49 of 50 test questions right with Qwen3 4B. <a href="#how">How it answers</a></p></li>
+          <li data-reveal><span class="tag">0.2.0</span><h3>The race weekend</h3><p>30 Nov: the undercut, cover and overcut calls, graded in the calls audit; the Race plan tab; battles live and in Race analysis; qualifying's ideal lap and Map; the Review after the race; the driver profile. The new calls haven't been run in a live race yet.</p></li>
+          <li data-reveal style="--i:1"><span class="tag">0.1.1</span><h3>The garage and qualifying</h3><p>20 Nov: the setups library, the Setup and Tyres screens, qualifying and shootout screens, a track map of where the time goes, Share this race, phones paired by QR code over https, and the session saved after every lap.</p></li>
+          <li data-reveal style="--i:2"><span class="tag">0.1.0</span><h3>The Windows app</h3><p>One installer: Home, the live dashboard, Race analysis, Ask the race, Storage and Connect. <a href="#app">Download</a></p></li>
+          <li data-reveal style="--i:1"><span class="tag">0.1.0</span><h3>Ask the race</h3><p>Questions about a race in plain words, answered on your PC: 49 of 50 right with Qwen3 4B on the first question set. <a href="#how">How it answers</a></p></li>
           <li data-reveal style="--i:2"><span class="tag">0.1.0</span><h3>Race analysis</h3><p>Every saved session: pace, any lap against another, head to head with any car, the calls graded, and every race together.</p></li>
           <li data-reveal style="--i:3"><span class="tag">Done</span><h3>Confidence on every call</h3><p>The pit-stop pick, the tyre-cliff warning and the battle calls say when they depend: "Lap 14-22, depending on tyre wear", "~1-2 laps to the cliff", "pass chance low to high", with the pass chance's range on the Battle card.</p></li>
           <li data-reveal style="--i:4"><span class="tag">Done</span><h3>Uncertainty bands</h3><p>The rejoin card shows the places a longer or shorter stop would give; a gap or a tyre stint's trend is drawn with the range it could be, and "too close to call" is said when it holds zero. Each band is tested to hold the truth 80% of the time.</p></li>
@@ -1515,6 +1523,21 @@ lap 15 PUSH ok        right   8 green laps, none fell away</pre>
         el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
       }));
       route();
+
+      // The Windows app's screenshots: swipe or scroll the track, or step with the buttons; the count follows.
+      document.querySelectorAll('.carousel').forEach((c) => {
+        const track = c.querySelector('.car-track');
+        const slides = track.children;
+        const count = c.querySelector('.car-count');
+        const at = () => Math.round(track.scrollLeft / track.clientWidth);
+        const go = (i) => track.scrollTo({ left: ((i + slides.length) % slides.length) * track.clientWidth, behavior: reduce ? 'auto' : 'smooth' });
+        c.querySelector('.car-prev').addEventListener('click', () => go(at() - 1));
+        c.querySelector('.car-next').addEventListener('click', () => go(at() + 1));
+        track.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); go(at() + (e.key === 'ArrowRight' ? 1 : -1)); }
+        });
+        track.addEventListener('scroll', () => { count.textContent = `${at() + 1} / ${slides.length}`; }, { passive: true });
+      });
     })();
   </script>
 </body>
