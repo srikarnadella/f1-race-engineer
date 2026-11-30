@@ -19,6 +19,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { TRACKS } = require('../udp/gameIds');
 const { RACE_SESSION_TYPES, sessionName } = require('../state/race');
 const { sessionStart } = require('../lib/sessionTime');
+const { median } = require('../lib/stats');
 
 // Schema versions, kept in the file's PRAGMA user_version. Version 1 is the first release's tables (SCHEMA below,
 // written as IF NOT EXISTS, which also adds any whole new table to an old file). A new column on a table that
@@ -309,6 +310,10 @@ function openStore(file, { migrations = MIGRATIONS } = {}) {
     libLaps: db.prepare('SELECT lap_num, lap_ms, valid, pit, neutralised, compound, fuel_kg FROM lap WHERE session_id = ? AND car_idx = ? ORDER BY lap_num'),
     libWeather: db.prepare('SELECT weather, track_temp_c, air_temp_c, rain_pct FROM weather_sample WHERE session_id = ? ORDER BY session_time_s'),
     setupRuns: db.prepare('SELECT lap_num, setup FROM setup_run WHERE session_id = ? ORDER BY session_time_s'),
+    raceSessionsAt: db.prepare(`SELECT k.name AS capture, s.session_id, s.player_car_idx, s.started_at_ms FROM session s JOIN capture k USING (capture_id)
+      WHERE s.track_id = ? AND s.is_race = 1`),
+    cleanDryLaps: db.prepare(`SELECT lap_ms FROM lap WHERE session_id = ? AND car_idx = ? AND lap_num > 1 AND pit = 0 AND neutralised = 0
+      AND valid IS NOT 0 AND lap_ms > 0 AND compound IN (16, 17, 18)`),
     trackHistory: db.prepare(`SELECT k.name AS capture, s.session_type, s.session_name, s.is_race, s.total_laps, s.started_at_ms, c.grid_position, c.finish_position, c.num_pit_stops,
       (SELECT MIN(l.lap_ms) FROM lap l WHERE l.session_id = s.session_id AND l.car_idx = c.car_idx AND l.pit = 0 AND l.neutralised = 0 AND l.valid IS NOT 0 AND l.lap_ms > 0) AS best_lap_ms
       FROM session s JOIN capture k USING (capture_id) JOIN car c ON c.session_id = s.session_id AND c.is_player = 1 WHERE s.track_id = ? ORDER BY s.started_at_ms`),
@@ -380,6 +385,25 @@ function openStore(file, { migrations = MIGRATIONS } = {}) {
     stops: r.num_pit_stops == null ? null : Number(r.num_pit_stops), bestLapMs: r.best_lap_ms == null ? null : Number(r.best_lap_ms),
   }));
 
+  // Your typical race lap at a track: the median of your clean dry race laps in your last three races there (the strategy
+  // sandbox's base lap). Sorted by real start time: a backfilled session's started_at_ms counts from its recording's start.
+  const RECENT_RACES = 3;
+  function typicalRaceLapMs(trackId) {
+    const recent = /** @type {any[]} */ (sql.raceSessionsAt.all(trackId))
+      .map((s) => ({ ...s, at: sessionStart(Number(s.started_at_ms), String(s.capture)) ?? Number(s.started_at_ms) }))
+      .sort((a, b) => a.at - b.at).slice(-RECENT_RACES);
+    const laps = recent.flatMap((s) => sql.cleanDryLaps.all(s.session_id, s.player_car_idx).map((l) => Number(l.lap_ms)));
+    return laps.length ? Math.round(median(laps)) : null;
+  }
+
+  // What to work on, from your last race at a track (data/raceReview.js homework): the Briefing's "Last time here".
+  function lastHomework(trackId) {
+    const last = /** @type {any[]} */ (sql.raceSessionsAt.all(trackId))
+      .map((s) => ({ ...s, at: sessionStart(Number(s.started_at_ms), String(s.capture)) ?? Number(s.started_at_ms) }))
+      .sort((a, b) => a.at - b.at).pop();
+    return last ? require('./raceReview').homework(db, last.session_id) : [];
+  }
+
   // Every session with a recorded setup, for the setup library (analysis/setupLibrary.js): your runs, laps and the weather.
   const setupLibrarySessions = () => sql.libSessions.all().map((s) => ({
     uid: String(s.session_uid), sessionId: Number(s.session_id), trackId: Number(s.track_id), track: s.track == null ? null : String(s.track), sessionType: Number(s.session_type),
@@ -409,7 +433,7 @@ function openStore(file, { migrations = MIGRATIONS } = {}) {
       note !== undefined ? note : before ? String(before.note) : '', values !== undefined ? JSON.stringify(values) : String(before.setup), Date.now());
   }
 
-  return { db, writeSession, setupSessions, setupLibrarySessions, setupNotes, saveSetupNote, trackHistory, deleteSession, learns, setLearn, close: () => db.close() };
+  return { db, writeSession, typicalRaceLapMs, lastHomework, setupSessions, setupLibrarySessions, setupNotes, saveSetupNote, trackHistory, deleteSession, learns, setLearn, close: () => db.close() };
 }
 
 module.exports = { openStore, MIGRATIONS, SCHEMA_VERSION };

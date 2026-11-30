@@ -114,7 +114,7 @@
       + `<td class="num ${f.bestMs && f.bestMs === d.fieldBestMs ? 'pb' : ''}">${fmtLap(f.bestMs)}</td><td class="tyre">${f.compounds.map(badge).join('')}</td><td class="num dim">${f.stops}</td></tr>`).join('');
 
     return `
-      <div class="w-deb__head"><h2>${esc(d.sessionName)}${d.track ? ` · ${esc(d.track)}` : ''}</h2><span class="dim">${d.laps.length} lap${d.laps.length === 1 ? '' : 's'} recorded${d.live ? ' · in progress' : ' · finished'}</span></div>
+      <div class="w-deb__head"><h2>${esc(d.sessionName)}${d.track ? ` · ${esc(d.track)}` : ''}</h2><span class="dim">${d.laps.length} lap${d.laps.length === 1 ? '' : 's'} recorded${d.live ? ' · in progress' : ' · finished'}</span></div>${d.leftEarly ? `<p class="w-deb__left dim">You left on lap ${Number(d.leftEarly.lap)} with ${Math.floor(d.leftEarly.timeLeftS / 60)}:${String(Math.round(d.leftEarly.timeLeftS % 60)).padStart(2, '0')} to go; the field's times after that are the game's.</p>` : ''}
       <div class="w-deb__tiles">${tiles}</div>
       <div class="w-deb__chart"><div class="w-label">Lap times <span class="w-deb__legend"><i class="pb"></i>best <i class="lg-pit"></i>pit <i class="lg-sc"></i>SC/VSC <i class="lg-inv"></i>invalid</span></div>${lapChart(d.laps, d.bestLap && d.bestLap.ms)}</div>
       ${positionChart(d.positionChart)}
@@ -409,7 +409,7 @@
         if (!s.debrief) return;
         lastData = s.debrief;
         // Redraw on new laps only - a fetched comparison isn't re-requested 10x a second.
-        const next = JSON.stringify(s.debrief.sessions.map((x) => [x.id, x.laps.length, x.finish, x.field.length, x.penalties.length])) + selected + view;
+        const next = JSON.stringify(s.debrief.sessions.map((x) => [x.id, x.laps.length, x.finish, x.field.length, x.penalties.length, !!x.leftEarly])) + selected + view;
         if (next === sig) return;
         sig = next;
         draw();

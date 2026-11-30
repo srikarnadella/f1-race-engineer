@@ -546,3 +546,38 @@ test('what a penalty at a stop taught about the game is tagged with its race, so
   assert.strictEqual(memory.forget(String(fm.getSessionUID())), 1);
   assert.deepStrictEqual(memory.get('game', 'penaltyServedAtStop'), []);
 });
+
+test('race plan carries its inputs and your base lap for the strategy sandbox (typical race lap less the fitted set\'s offset)', () => {
+  const fm = createFieldModel();
+  fm.dispatch(PACKET_IDS.SESSION, header(0), { trackId: 17, totalLaps: 20, trackLength: 4318, sessionType: 15 });
+  const set = (index, c, life, lapDeltaTimeMs) => ({ index, visualTyreCompound: c, usableLife: life, lifeSpan: life, lapDeltaTimeMs, wear: 0, available: true, fitted: index === 1 });
+  fm.dispatch(PACKET_IDS.TYRE_SETS, header(0), { carIdx: PLAYER, sets: [set(0, 16, 12, -300), set(1, 17, 18, 500), set(2, 18, 25, 900)] });
+  fm.dispatch(PACKET_IDS.LAP_DATA, header(1), { cars: lapCars(1) });
+  const { racePlan } = createRaceAnalysis(fm, { typicalLap: (trackId) => (trackId === 17 ? 72500 : null) }).compute();
+  assert.strictEqual(racePlan.inputs.totalLaps, 20);
+  assert.strictEqual(racePlan.inputs.sets.length, 3);
+  assert.strictEqual(racePlan.inputs.baseLapMs, 72000);
+  const none = createRaceAnalysis(fm).compute();
+  assert.strictEqual(none.racePlan.inputs.baseLapMs, null);
+});
+
+test('use my plan: the plan you picked is priced into the race plan for this session, and forgotten in the next', () => {
+  const fm = createFieldModel();
+  fm.dispatch(PACKET_IDS.SESSION, header(0), { trackId: 17, totalLaps: 20, trackLength: 4318, sessionType: 15 });
+  const set = (index, c, life, lapDeltaTimeMs) => ({ index, visualTyreCompound: c, usableLife: life, lifeSpan: life, lapDeltaTimeMs, wear: 0, available: true, fitted: index === 0 });
+  fm.dispatch(PACKET_IDS.TYRE_SETS, header(0), { carIdx: PLAYER, sets: [set(0, 16, 12, 0), set(1, 17, 18, 500), set(2, 18, 25, 900)] });
+  fm.dispatch(PACKET_IDS.LAP_DATA, header(1), { cars: lapCars(1) });
+  const ra = createRaceAnalysis(fm);
+  assert.strictEqual(ra.compute().racePlan.chosen, null);
+  assert.strictEqual(ra.choosePlan('16:7,18:13'), true);
+  assert.deepStrictEqual(ra.compute().racePlan.chosen.stints, [{ compound: 16, laps: 7 }, { compound: 18, laps: 13 }]);
+  assert.deepStrictEqual(ra.compute().racePlan.chosen.boxLaps, [7]);
+  assert.strictEqual(ra.choosePlan('16:7;rm -rf'), false, 'refused');
+  assert.strictEqual(ra.choosePlan(null), true, 'back to the engineer\'s plan');
+  assert.strictEqual(ra.compute().racePlan.chosen, null);
+  ra.choosePlan('16:7,18:13');
+  fm.dispatch(PACKET_IDS.SESSION, ({ ...header(2), sessionUID: 99n }), { trackId: 17, totalLaps: 20, trackLength: 4318, sessionType: 15 });
+  fm.dispatch(PACKET_IDS.TYRE_SETS, ({ ...header(2), sessionUID: 99n }), { carIdx: PLAYER, sets: [set(0, 16, 12, 0), set(1, 17, 18, 500), set(2, 18, 25, 900)] });
+  fm.dispatch(PACKET_IDS.LAP_DATA, ({ ...header(3), sessionUID: 99n }), { cars: lapCars(1) });
+  assert.strictEqual(ra.compute().racePlan.chosen, null, 'a new session forgets it');
+});

@@ -28,7 +28,21 @@ function createPipeline({ now = () => Date.now(), memory = createTrackMemory(), 
   let setups = initialSetups;
   const fieldModel = createFieldModel({ clock: now });
   const insightEngine = createInsightEngine(fieldModel);
-  const raceAnalysis = createRaceAnalysis(fieldModel, { memory });
+  // Your typical race lap at each track, read once and again after a session is saved (the sandbox's base lap).
+  const typicalLaps = new Map();
+  const typicalLap = (trackId) => {
+    if (!store || trackId == null) return null;
+    if (!typicalLaps.has(trackId)) {
+      try {
+        typicalLaps.set(trackId, store.typicalRaceLapMs(trackId));
+      } catch (err) {
+        console.error(`[store] typical lap unavailable: ${err.message}`);
+        typicalLaps.set(trackId, null);
+      }
+    }
+    return typicalLaps.get(trackId);
+  };
+  const raceAnalysis = createRaceAnalysis(fieldModel, { memory, typicalLap });
   const focus = createFocus(now);
   const debrief = createDebrief(fieldModel, { dir: debriefDir });
   const recorder = store && createSessionRecorder(fieldModel, {
@@ -37,6 +51,7 @@ function createPipeline({ now = () => Date.now(), memory = createTrackMemory(), 
       try {
         store.writeSession({ ...s, capture: captureName });
         bests.clear(); // a session just joined the history
+        typicalLaps.clear();
         briefings.clear();
       } catch (err) {
         console.error(`[store] couldn't save the session: ${err.message}`);
@@ -84,7 +99,7 @@ function createPipeline({ now = () => Date.now(), memory = createTrackMemory(), 
     if (!briefings.has(session.trackId)) {
       try {
         const m = (kind) => memory.get(session.trackId, kind);
-        briefings.set(session.trackId, { track: TRACKS[session.trackId] || null, ...briefing({ sessions: store.trackHistory(session.trackId), memory: { pitLossMs: m('pitLossMs'), deg16: m('deg16'), deg17: m('deg17'), deg18: m('deg18') } }) });
+        briefings.set(session.trackId, { track: TRACKS[session.trackId] || null, ...briefing({ sessions: store.trackHistory(session.trackId), memory: { pitLossMs: m('pitLossMs'), deg16: m('deg16'), deg17: m('deg17'), deg18: m('deg18') } }), lastTime: store.lastHomework(session.trackId) });
       } catch (err) {
         console.error(`[briefing] unavailable: ${err.message}`);
         briefings.set(session.trackId, null);
@@ -126,6 +141,12 @@ function createPipeline({ now = () => Date.now(), memory = createTrackMemory(), 
   };
   // The map: every car's place (Motion), and the track's outline learned from your clean laps (state/trackOutline.js).
   // The outline is 240 points, so it rides along once a second like the debrief, not on every tick.
+  // The map's "vs driver" pick, for one session (setMapDriver; the page sends it).
+  let mapDriver = null;
+  const setMapDriver = (name) => {
+    const car = typeof name === 'string' ? fieldModel.orderedByPosition().find((c) => c.participant && c.participant.name === name) : null;
+    mapDriver = car ? { uid: String(fieldModel.getSessionUID()), carIndex: car.carIndex } : null;
+  };
   const mapView = (withOutline) => {
     const session = fieldModel.getSession();
     const pi = fieldModel.playerIndex();
@@ -140,7 +161,9 @@ function createPipeline({ now = () => Date.now(), memory = createTrackMemory(), 
     // Where the time goes, slice by slice: against your own laps and against the car ahead (analysis/mapLoss.js).
     const ordered = fieldModel.orderedByPosition();
     const me = ordered.findIndex((c) => c.carIndex === pi);
-    const loss = mapLoss({ player: fieldModel.getCar(pi), ahead: me > 0 ? ordered[me - 1] : null, corners: fieldModel.getPlayerCorners(), trackLength: session.trackLength });
+    const race = session.sessionType >= 15 && session.sessionType <= 17;
+    const picked = mapDriver && mapDriver.uid === String(fieldModel.getSessionUID()) ? ordered.find((c) => c.carIndex === mapDriver.carIndex) : null;
+    const loss = mapLoss({ player: fieldModel.getCar(pi), ahead: me > 0 ? ordered[me - 1] : null, driver: picked || null, corners: fieldModel.getPlayerCorners(), trackLength: session.trackLength, race });
     return { trackId: session.trackId, cars, outline: outlines.get(session.trackId), loss };
   };
   const learnOutline = () => {
@@ -176,7 +199,7 @@ function createPipeline({ now = () => Date.now(), memory = createTrackMemory(), 
   // Recordings were read into the store: what the history and the briefing found before is out of date.
   const invalidateHistory = () => { bests.clear(); briefings.clear(); };
 
-  return { feed, dispatch, tick, snapshot: () => latest, flush, setCapture, setSetups, invalidateHistory, invalidateNotes, fieldModel, insightEngine, raceAnalysis, focus, debrief };
+  return { feed, dispatch, tick, setMapDriver, snapshot: () => latest, flush, setCapture, setSetups, invalidateHistory, invalidateNotes, fieldModel, insightEngine, raceAnalysis, focus, debrief };
 }
 
 module.exports = { createPipeline };

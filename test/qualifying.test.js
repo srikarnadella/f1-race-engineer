@@ -218,3 +218,39 @@ test('qualifying: the order lists every car by best lap, with the gap to P1, who
   const final = qualifying({ session: { ...session, sessionType: 7 }, cars, player: cars[19], delta: { bestLapTimeInMS: 76500 } });
   assert.ok(final.order.every((e) => !e.cutLine));
 });
+
+// The ideal lap (docs/superpowers/plans/2026-11-29-05-qualifying.md): your best valid sectors added up, and where the last
+// timed lap lost time against them. Out laps, in laps and deleted laps are not timed laps.
+test('qualifying: your ideal lap from your best valid sectors, and the sector the last timed lap lost most in', () => {
+  const cars = field();
+  const lap = (s1, s2, s3, valid = true) => ({ lapMs: s1 + s2 + s3, s1, s2, s3, valid });
+  cars[19].sessionHistory = { bestLapNum: 2, laps: [
+    lap(40000, 50000, 30000), // out lap: far off, not a timed lap
+    lap(20500, 42700, 18300), // 81.500, the best
+    lap(20300, 43000, 18200, false), // deleted: its sectors don't count
+    lap(20400, 43110, 18400), // 81.910: lost 0.41 in S2
+  ] };
+  const q = qualifying({ session, cars, player: cars[19], delta: { bestLapTimeInMS: 81500 } });
+  assert.deepStrictEqual(q.sectors.bestMs, [20400, 42700, 18300]);
+  assert.strictEqual(q.sectors.idealMs, 81400);
+  assert.strictEqual(q.sectors.inHandMs, 100);
+  assert.deepStrictEqual(q.sectors.last, { lapNum: 4, lapMs: 81910, deltasMs: [0, 410, 100], worst: 2 });
+});
+
+test('qualifying: one timed lap is its own ideal lap', () => {
+  const cars = field();
+  cars[19].sessionHistory = { bestLapNum: 1, laps: [{ lapMs: 81500, s1: 20500, s2: 42700, s3: 18300, valid: true }] };
+  const q = qualifying({ session, cars, player: cars[19], delta: { bestLapTimeInMS: 81500 } });
+  assert.strictEqual(q.sectors.inHandMs, 0);
+});
+
+test('qualifying radio: after a timed lap that is not a best, the sector it lost and your ideal lap, once', () => {
+  const { quali } = require('../src/engine/rules/quali');
+  const cards = [];
+  const mem = { qualiSeen: true, qualiBestMs: 81500, qualiLapSaid: null };
+  const q = { bestMs: 81500, position: 13, gapToPoleMs: 1823, cut: null, sectors: { bestMs: [20400, 42700, 18300], idealMs: 81400, inHandMs: 100, last: { lapNum: 4, lapMs: 81910, deltasMs: [0, 410, 100], worst: 2 } } };
+  const ctx = { q, mem, settled: () => true, upsert: (id, c) => cards.push([id, c.message]), expire: () => {}, clock: () => 0 };
+  quali(ctx);
+  quali(ctx);
+  assert.deepStrictEqual(cards, [['quali-lap', '1:21.910 - S2 0.41 off your best, ideal lap 1:21.400']]);
+});

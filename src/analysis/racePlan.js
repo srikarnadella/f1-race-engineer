@@ -17,20 +17,25 @@ const SETS_PER_COMPOUND = 2; // enough for a two-stop on one compound twice
 // baseMs is the sets' pace offsets; ageLaps[c] the tyre age summed over every
 // lap run on compound c. So the search runs once, and pricing a plan under
 // other wear rates (planOdds) is a few multiplications.
-function candidates({ totalLaps, sets }) {
-  // Per compound, the freshest sets the player still has.
+// Per dry compound, the sets the player still has, freshest first (at most `perCompound` of each).
+function poolOf(sets, perCompound = Infinity) {
   const pool = [];
   for (const c of DRY) {
     const mine = sets
       .filter((s) => s.available && s.visualTyreCompound === c && s.usableLife > 0)
       .sort((a, b) => a.wear - b.wear)
-      .slice(0, SETS_PER_COMPOUND);
+      .slice(0, perCompound);
     for (const s of mine) {
       // A used set starts its stint some laps old.
       const startAge = s.wear < NEW_WEAR_PCT ? 0 : Math.max(0, s.usableLife - s.lifeSpan);
       pool.push({ index: s.index, compound: c, offsetMs: s.lapDeltaTimeMs, startAge, life: Math.max(1, s.usableLife - startAge) });
     }
   }
+  return pool;
+}
+
+function candidates({ totalLaps, sets }) {
+  const pool = poolOf(sets, SETS_PER_COMPOUND);
   const out = [];
   const add = (seq, stints) => {
     const ageLaps = { 16: 0, 17: 0, 18: 0 };
@@ -165,10 +170,65 @@ function planUncertainty({ fitted = {}, remembered = {}, lossSource }) {
 }
 
 const NAME = { 16: 'Soft', 17: 'Medium', 18: 'Hard' };
+
+// The strategy sandbox: a plan you choose, priced by the same model as the search, lap by lap. stints: [{ compound, laps }];
+// the last stint runs to the flag if the laps fall short. baseLapMs: your typical lap on a set with no pace offset, or null
+// for laps that are only offsets and wear (still right as a difference between plans).
+function pricePlan({ totalLaps, pitLossMs, sets, deg = {}, baseLapMs = null }, stints) {
+  const fail = (error) => ({ ok: false, error });
+  if (!Array.isArray(stints) || !stints.length) return fail('No stints');
+  if (stints.some((x) => !DRY.includes(x.compound) || !Number.isInteger(x.laps) || x.laps < 1)) return fail('Each stint needs a dry tyre and at least one lap');
+  const given = stints.reduce((n, x) => n + x.laps, 0);
+  if (given > totalLaps) return fail(`The stints add up to ${given} laps; the race is ${totalLaps}`);
+  const plan = stints.map((x, i) => ({ ...x, laps: i === stints.length - 1 ? x.laps + totalLaps - given : x.laps }));
+  const pool = poolOf(sets || []);
+  const used = new Set();
+  const warnings = [];
+  const laps = [];
+  for (const st of plan) {
+    const set = pool.find((x) => x.compound === st.compound && !used.has(x.index));
+    if (!set) return fail(`No ${NAME[st.compound].toLowerCase()} set left for that stint`);
+    used.add(set.index);
+    if (st.laps > set.life) warnings.push(`${NAME[st.compound]} stint past the set's life (${set.life} laps)`);
+    for (let a = 0; a < st.laps; a++) {
+      const age = set.startAge + a;
+      laps.push({ lap: laps.length + 1, compound: st.compound, age, ms: Math.round((baseLapMs || 0) + set.offsetMs + degOf(deg, st.compound) * age) });
+    }
+  }
+  if (new Set(plan.map((x) => x.compound)).size < 2) warnings.push('A dry race needs two compounds');
+  let lap = 0;
+  return {
+    ok: true,
+    stops: plan.length - 1,
+    stints: plan.map((x) => ({ compound: x.compound, laps: x.laps })),
+    boxLaps: plan.slice(0, -1).map((x) => (lap += x.laps)),
+    totalMs: laps.reduce((t, l) => t + l.ms, 0) + (plan.length - 1) * pitLossMs,
+    laps,
+    warnings,
+  };
+}
 // "1 stop: Soft 14 laps, Medium 16 - box end of lap 14"
 function planText(p) {
   const stints = p.stints.map((s, i) => `${NAME[s.compound]}${i < p.stints.length - 1 ? ` ${s.laps} laps` : ` ${s.laps}`}`).join(', ');
   return `${p.stops} stop${p.stops === 1 ? '' : 's'}: ${stints} - box end of lap ${p.boxLaps.join(' and ')}`;
 }
 
-module.exports = { racePlan, planOdds, planUncertainty, planText };
+// /api/plan?stints=16:10,18:20 (a trust boundary: the address comes from any device on the Wi-Fi). plan: the analysis's racePlan.
+const MAX_STINTS = 4;
+// '16:10,18:20' -> [{ compound, laps }], or null for anything else.
+function parseStints(param) {
+  const parts = String(param || '').split(',');
+  if (parts.length > MAX_STINTS || !parts.every((x) => /^(16|17|18):\d{1,3}$/.test(x))) return null;
+  return parts.map((x) => ({ compound: Number(x.split(':')[0]), laps: Number(x.split(':')[1]) }));
+}
+function sandboxAnswer(plan, stintsParam) {
+  if (!plan || !plan.inputs) return { error: 'No race plan yet - it is made in the garage before a race' };
+  const stints = parseStints(stintsParam);
+  if (!stints) return { error: 'Stints are tyre:laps pairs, like 16:10,18:20' };
+  const priced = pricePlan(plan.inputs, stints);
+  if (!priced.ok) return priced;
+  const bestMs = plan.best.totalMs + plan.inputs.totalLaps * (plan.inputs.baseLapMs || 0);
+  return { ...priced, best: plan.best, vsBestMs: priced.totalMs - bestMs };
+}
+
+module.exports = { racePlan, planOdds, planUncertainty, planText, pricePlan, sandboxAnswer, parseStints };

@@ -33,7 +33,7 @@ test('home: the app opens on Home, filling the window with no rail, one way into
   const app = await openApp(t);
   assert.strictEqual(app.rail.hidden, true, 'no dashboard rail around Home');
   assert.deepStrictEqual(app.dests().map((b) => b.querySelector('.home__name').textContent),
-    ['Live dashboard', 'Race analysis', 'Setups', 'Ask the race', 'Storage', 'Connect and record']);
+    ['Live dashboard', 'Race analysis', 'Driver profile', 'Setups', 'Ask the race', 'Storage', 'Connect and record']);
   assert.deepStrictEqual(app.errors, []);
 });
 

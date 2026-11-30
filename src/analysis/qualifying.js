@@ -48,6 +48,20 @@ function bestLapMs(car) {
   return l && l.lapMs > 0 && l.valid ? l.lapMs : null;
 }
 
+// Your ideal lap: the best of each sector over your valid timed laps (Session History), and where the last timed lap lost
+// time against them. A timed lap is valid, has all three sectors and is within 7% of your best (not an out or in lap).
+const TIMED_WITHIN = 1.07;
+function sectorsOf(h, myBest) {
+  if (!h || !myBest) return null;
+  const timed = h.laps.map((l, i) => ({ ...l, lapNum: i + 1 })).filter((l) => l.valid && l.lapMs > 0 && l.lapMs <= myBest * TIMED_WITHIN && l.s1 > 0 && l.s2 > 0 && l.s3 > 0);
+  if (!timed.length) return null;
+  const bestMs = ['s1', 's2', 's3'].map((k) => Math.min(...timed.map((l) => l[k])));
+  const idealMs = bestMs[0] + bestMs[1] + bestMs[2];
+  const lastLap = timed[timed.length - 1];
+  const deltasMs = ['s1', 's2', 's3'].map((k, i) => lastLap[k] - bestMs[i]);
+  return { bestMs, idealMs, inHandMs: myBest - idealMs, last: { lapNum: lastLap.lapNum, lapMs: lastLap.lapMs, deltasMs, worst: deltasMs.indexOf(Math.max(...deltasMs)) + 1 } };
+}
+
 // session: Session packet; cars: FieldModel ordered cars; player: one of them;
 // delta: FieldModel.getPlayerDelta() (live delta to your best lap). outLapMs: the garage to a push
 // lap as measured this session (the game can start the car part-way round), else a guess.
@@ -159,6 +173,7 @@ function qualifying({ session, cars, player, delta, outLapMs = null }) {
     traffic,
     order,
     pushing: order.filter((e) => e.status === 'flying').length,
+    sectors: sectorsOf(player.sessionHistory, myBest),
   };
 }
 

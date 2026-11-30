@@ -127,3 +127,20 @@ test('briefing screen: a first visit says so, and a missing briefing (no store) 
   assert.match(text(none), /nothing to compare/i);
   assert.deepStrictEqual(first.errors.concat(none.errors), []);
 });
+
+test('briefing screen: last time here - the homework from your last race at the track (docs/superpowers/plans/2026-11-29-06-after-the-race.md)', (t) => {
+  const app = show(t, history({ lastTime: ['S2: 0.4s a lap off your best S2', 'Front locking at 2.3 km (3 times)'] }));
+  const items = [...app.window.document.querySelectorAll('.w-brief__last li')].map((li) => li.textContent);
+  assert.deepStrictEqual(items, ['S2: 0.4s a lap off your best S2', 'Front locking at 2.3 km (3 times)']);
+  const none = show(t, history({ lastTime: [] }));
+  assert.ok(none.window.document.querySelector('.w-brief__last').hidden);
+});
+
+test('pipeline: the briefing carries the last race\'s homework at the track', () => {
+  const store = openStore(':memory:');
+  const memory = createTrackMemory();
+  replay(syntheticPackets(), { pipelineOptions: { store, memory } }).flush();
+  let seen = null;
+  replay(syntheticPackets(), { pipelineOptions: { store, memory }, onTick: ({ snap }) => { if (snap && snap.briefing) seen = snap.briefing; } }).flush();
+  assert.ok(Array.isArray(seen.lastTime), JSON.stringify(seen).slice(0, 200));
+});

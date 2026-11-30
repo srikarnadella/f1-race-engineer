@@ -21,6 +21,10 @@ const { openStore } = require('./data/store');
 const { parseSetupSheet } = require('./data/setupSheet');
 const { findStoreSession, auditFromStore } = require('./data/storeAudit');
 const { trends } = require('./data/trends');
+const { driverProfile } = require('./data/driverProfile');
+const { battles } = require('./data/battles');
+const { planVsActual, radioScorecard, homework } = require('./data/raceReview');
+const { sandboxAnswer } = require('./analysis/racePlan');
 const { startServer } = require('./server/httpServer');
 
 const USAGE = `Usage: node src/index.js [options]
@@ -163,6 +167,9 @@ function start({ dataDir = path.resolve(__dirname, '..', 'data'), onPortInUse = 
 
   // A driver's Mark from the dashboard, stamped with where they were.
   function onClientMessage(msg) {
+    // The Race plan tab's pick (parsed strictly in choosePlan: anyone on the Wi-Fi can send this).
+    if (msg.type === 'plan') return void pipeline.raceAnalysis.choosePlan(typeof msg.stints === 'string' ? msg.stints : null);
+    if (msg.type === 'map-driver') return void pipeline.setMapDriver(msg.name);
     if (msg.type !== 'mark' || !capture) return;
     const idx = fieldModel.playerIndex();
     const car = idx == null ? null : fieldModel.getCar(idx);
@@ -189,13 +196,16 @@ function start({ dataDir = path.resolve(__dirname, '..', 'data'), onPortInUse = 
   })();
   // A saved debrief from before the calls were kept with it: grade them from race.db instead, where
   // every car's laps and the calls are (re-processing a recording fills them for old races).
+  // The race.db session behind a saved debrief (by its id), or null.
+  function storeSessionOf(id) {
+    const s = store && [...debrief.view().sessions, ...debrief.older().sessions].find((x) => x.id === id);
+    return s ? findStoreSession(store.db, { uid: s.uid, track: s.track, sessionType: s.sessionType, startedAt: s.startedAt }) : null;
+  }
   function auditWithStore(id) {
     const a = /** @type {any} */ (debrief.audit(id));
     if (a.error || a.calls.length || (a.stops || []).length || !store) return a;
-    const s = [...debrief.view().sessions, ...debrief.older().sessions].find((x) => x.id === id);
-    if (!s) return a;
     try {
-      const sid = findStoreSession(store.db, { uid: s.uid, track: s.track, sessionType: s.sessionType, startedAt: s.startedAt });
+      const sid = storeSessionOf(id);
       return sid ? auditFromStore(store.db, sid) : a;
     } catch (err) {
       console.warn(`[store] couldn't grade the calls from race.db: ${err.message}`);
@@ -211,6 +221,14 @@ function start({ dataDir = path.resolve(__dirname, '..', 'data'), onPortInUse = 
     if (pathname === '/api/debrief/rivals') return debrief.rivals(params.get('session'));
     if (pathname === '/api/debrief/audit') return auditWithStore(params.get('session'));
     if (pathname === '/api/debrief/field') return debrief.fieldLaps(params.get('session'));
+    if (pathname === '/api/debrief/review') {
+      const sid = storeSessionOf(params.get('session'));
+      return sid ? { plan: planVsActual(store.db, sid), radio: radioScorecard(store.db, sid), homework: homework(store.db, sid) } : { error: 'This race is not in the race store.' };
+    }
+    if (pathname === '/api/debrief/battles') {
+      const sid = storeSessionOf(params.get('session'));
+      return sid ? battles(store.db, sid) : { error: 'This race is not in the race store.' };
+    }
     if (pathname === '/api/debrief/older') return debrief.older();
     if (pathname === '/api/setups') return setupLibrary();
     // The outline of a track by its name, as the map in Race analysis needs it (null until a clean lap has drawn it).
@@ -224,7 +242,9 @@ function start({ dataDir = path.resolve(__dirname, '..', 'data'), onPortInUse = 
       return params.get('track') ? cornerTrends(store.db, params.get('track')) : { tracks: cornerTracks(store.db) };
     }
     if (pathname === '/api/trends') return store ? trends(store.db) : { error: 'Across-race trends come from the race store, which a replay doesn\'t use.' };
+    if (pathname === '/api/profile') return store ? driverProfile(store.db) : { error: 'The driver profile comes from the race store, which a replay doesn\'t use.' };
     const { analysis } = pipeline.snapshot();
+    if (pathname === '/api/plan') return sandboxAnswer(analysis && analysis.racePlan, params.get('stints'));
     if (pathname === '/api/models') return { ...MODEL_INFO, tyre: analysis ? analysis.tyreModel : null };
     return null;
   }

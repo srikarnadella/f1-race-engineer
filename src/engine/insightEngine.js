@@ -8,9 +8,9 @@ const { qualiCall, raceCall, CALM_CALLS } = require('./calls');
 const { SEVERITY, CATEGORY } = require('./rules/cards');
 const { tyreCliff, tyreTemps } = require('./rules/tyres');
 const { fuel } = require('./rules/fuel');
-const { closingAhead, underAttack, battleCall, attackForecast, overtakeReady } = require('./rules/battle');
+const { closingAhead, battleNearby, underAttack, battleCall, attackForecast, overtakeReady } = require('./rules/battle');
 const { adjustments } = require('./rules/adjust');
-const { scOptions, tyrePayback, undercutWindow, rivalStop, pitWindow, cheapStop, neighbourPitted, racePlan, start } = require('./rules/strategy');
+const { scOptions, tyrePayback, undercutWindow, rivalStop, cutCallRule, pitWindow, cheapStop, neighbourPitted, racePlan, start } = require('./rules/strategy');
 const { weather } = require('./rules/weather');
 const { damage } = require('./rules/damage');
 const { quali } = require('./rules/quali');
@@ -34,8 +34,8 @@ const NEUTRALISED_NAME = { 1: 'Safety car', 2: 'VSC' };
 // game's own warning event).
 /** @type {((ctx: RuleContext) => void)[]} */
 const RULES = [
-  tyreCliff, fuel, closingAhead, underAttack, adjustments, battleCall, scOptions, attackForecast, overtakeReady,
-  tyrePayback, undercutWindow, rivalStop, pitWindow, cheapStop, weather, neighbourPitted, damage, quali,
+  tyreCliff, fuel, closingAhead, battleNearby, underAttack, adjustments, battleCall, scOptions, attackForecast, overtakeReady,
+  tyrePayback, undercutWindow, rivalStop, cutCallRule, pitWindow, cheapStop, weather, neighbourPitted, damage, quali,
   penalties, racePlan, start, tyreTemps, flags, events,
 ];
 
@@ -50,7 +50,12 @@ function freshMemory() {
     lastEventSeq: 0,
     qualiBestMs: null,
     qualiSeen: false,
+    qualiLapSaid: null,
     trackLimitsSaid: 0,
+    cutHold: null,
+    battlePin: null,
+    trackLimitsAt: -Infinity,
+    warningCard: null,
     startSaid: false,
     ersShown: null,
     ersCandidate: { key: null, since: 0 },
@@ -69,6 +74,7 @@ function freshCallInputs() {
     battle: null,
     adjust: null,
     undercutOn: null,
+    cutCall: null,
     pitWindow: null,
     cheapStop: null,
     weatherBox: null,
@@ -244,6 +250,7 @@ function createInsightEngine(fieldModel) {
         rainSoonLaps: out.rainSoonLaps,
         rainInLaps: out.rainInLaps,
         pitWindow: out.pitWindow,
+        cutCall: out.cutCall,
         damageBox: out.damageBox,
         penaltyBox: out.penaltyBox,
       })),

@@ -221,6 +221,14 @@ function createDebrief(fieldModel, { dir = null } = {}) {
       current.pendingFor = { ...p };
     }
 
+    // Left a qualifying or practice before its time was up (result status 7, retired, with time on the clock): the
+    // field's times after that come from the game, not from laps you saw (Interlagos, 20 Nov 2026).
+    const meNow = pi != null ? fieldModel.getCar(pi) : null;
+    const sessNow = fieldModel.getSession();
+    if (!current.leftEarly && meNow && meNow.lapData && meNow.lapData.resultStatus === 7 && !RACE_SESSION_TYPES.has(current.sessionType) && sessNow && sessNow.sessionTimeLeft > 0) {
+      current.leftEarly = { lap: meNow.lapData.currentLapNum, timeLeftS: sessNow.sessionTimeLeft };
+    }
+
     // The field: best laps, positions, stops, tyre sequence.
     for (const car of fieldModel.orderedByPosition()) {
       const rec = current.field.get(car.carIndex) || { name: null, position: null, bestMs: null, stops: 0, compounds: [], status: null };
@@ -314,6 +322,7 @@ function createDebrief(fieldModel, { dir = null } = {}) {
       pitStops: me ? me.stops : null,
       penalties: s.penalties,
       safetyCars: s.safetyCars,
+      leftEarly: s.leftEarly || null,
       stints: stints.map(({ lastAge, ...rest }) => rest),
       laps,
       comparable: comparableLaps(s).map((l) => l.lap),

@@ -489,6 +489,51 @@
   // The calls audit (/api/debrief/audit) grades each call as `npm run backtest` does; its stops are
   // every car's in- and out-lap against the cars that stayed out those laps.
   const VERDICT_WORD = { right: 'Right', wrong: 'Wrong', unclear: 'Unclear', rule: 'Rule' };
+  // Review: the plan against your stops, what the radio said, and what to work on (src/data/raceReview.js, from race.db).
+  const TYRE = { 16: 'Soft', 17: 'Medium', 18: 'Hard', 7: 'Inter', 8: 'Wet' };
+  const CALLED = { BOX: 'the engineer called BOX', countdown: 'after the countdown', none: 'no call' };
+  function reviewView(d) {
+    const root = h('div', { class: 'rvw' }, h('p', { class: 'ana__empty' }, 'Reading the race…'));
+    fetch(`/api/debrief/review?session=${encodeURIComponent(d.id)}`)
+      .then((r) => r.json())
+      .then((a) => {
+        if (!a || a.error || !a.plan) return root.replaceChildren(h('p', { class: 'ana__empty' }, (a && a.error) || 'Couldn’t reach the bridge.'));
+        const p = a.plan;
+        const row = (label, ...body) => h('section', { class: 'rvw__row' }, h('h3', {}, label), h('div', {}, ...body));
+        const place = (n) => (n == null ? '–' : `P${n}`);
+        const r = a.radio;
+        root.replaceChildren(
+          h('p', { class: 'rvw__verdict' }, p.verdict),
+          row('Plan', p.plan ? `${p.plan.chosen ? 'Your plan, ' : ''}${p.plan.text}` : 'No plan was made for this race'),
+          row('Stops', ...(p.stops.length ? p.stops.map((s) => h('p', {}, `Lap ${s.lap}: ${TYRE[s.from] || '?'} → ${TYRE[s.to] || '?'}, ${place(s.positionBefore)} → ${place(s.positionAfter)}, ${CALLED[s.called] || s.called}`)) : [h('p', {}, 'No stop')]),
+            ...p.undercuts.map((u) => h('p', { class: 'lvl__gained' }, `Undercut on ${u.target}`))),
+          row('Radio', h('p', {}, `${r.cards} cards, ${r.heard} key calls heard (${r.heardAll} with every call)${r.busiestLap ? `, busiest lap ${r.busiestLap.lap} (${r.busiestLap.heard})` : ''}`),
+            r.churn.length ? h('p', { class: 'pace__note' }, `Rewritten most: ${r.churn.map((c) => `${c.topic} ${c.rewrites}`).join(', ')}`) : null),
+          row('Work on next time', a.homework.length ? h('ul', {}, a.homework.map((x) => h('li', {}, x))) : h('p', {}, 'Nothing stands out from this race.')));
+      }, () => root.replaceChildren(h('p', { class: 'ana__empty' }, 'Couldn’t reach the bridge.')));
+    return root;
+  }
+
+  // Battles: every car you were within a second of for two laps or more (src/data/battles.js, from race.db).
+  const ENDED = { 'pit stop': 'ended at a pit stop', flag: 'ended at the flag', 'pulled away': 'you pulled away', 'dropped back': 'you dropped back' };
+  function battlesView(d) {
+    const root = h('div', { class: 'btl' }, h('p', { class: 'ana__empty' }, 'Reading the race…'));
+    fetch(`/api/debrief/battles?session=${encodeURIComponent(d.id)}`)
+      .then((r) => r.json())
+      .then((a) => {
+        if (!a || a.error || !Array.isArray(a.battles)) return root.replaceChildren(h('p', { class: 'ana__empty' }, (a && a.error) || 'Couldn\'t reach the bridge.'));
+        if (!a.battles.length) return root.replaceChildren(h('p', { class: 'ana__empty' }, 'No battles - nobody within a second of you for two laps.'));
+        const max = Math.max(...a.battles.map((b) => b.laps));
+        root.replaceChildren(
+          h('p', { class: 'pace__note' }, 'Every car within a second of you at the line for two laps or more, longest fight first. Passes leave out pit laps.'),
+          ...a.battles.map((b) => h('div', { class: 'btl__row' },
+            h('b', { class: 'btl__name' }, b.driver),
+            h('span', {}, ` · laps ${b.fromLap}-${b.toLap} · closest ${(b.closestMs / 1000).toFixed(1)}s · passes ${b.passesMade} made, ${b.passesLost} lost · ${ENDED[b.ended] || b.ended}`),
+            h('span', { class: 'btl__bar', style: `width: ${Math.round((b.laps / max) * 100)}%`, 'aria-hidden': 'true' }))));
+      }, () => root.replaceChildren(h('p', { class: 'ana__empty' }, 'Couldn\'t reach the bridge.')));
+    return root;
+  }
+
   function strategy(d) {
     const root = h('div', { class: 'str' }, h('p', { class: 'ana__empty' }, 'Grading the calls…'));
     /** @type {any} */
@@ -850,8 +895,10 @@
       let lapView = null; // { id, node }: kept across redraws, so a new lap doesn't refetch the comparison
       let h2hView = null; // the same for Head to head
       let strView = null; // and Strategy
+      let btlView = null; // and Battles
+      let rvwView = null; // and Review
       let trendsView = null; // and All races
-      const VIEWS = [['overview', 'Overview'], ['pace', 'Pace'], ['laps', 'Lap vs lap'], ['h2h', 'Head to head'], ['strategy', 'Strategy'], ['debrief', 'Full debrief']];
+      const VIEWS = [['review', 'Review'], ['overview', 'Overview'], ['pace', 'Pace'], ['laps', 'Lap vs lap'], ['h2h', 'Head to head'], ['strategy', 'Strategy'], ['battles', 'Battles'], ['debrief', 'Full debrief']];
 
       // Which of your setups were run in this session (the library knows them by the game's session id), as links to the Setups place.
       async function showSetupLinks(d) {
@@ -896,8 +943,8 @@
         }, h('span', { class: 'ana__session-name' }, name(x)), h('span', { class: 'ana__session-meta' }, [x.live ? 'Now' : day(x.startedAt), x.finish ? `P${x.finish}` : null].filter(Boolean).join(' · ')))));
         // The Debrief card only has the sessions in the snapshot.
         const inSnap = !!(last && (last.debrief.sessions || []).some((x) => x.id === selected));
-        if ((view === 'debrief' && !inSnap) || (view === 'strategy' && !(d && d.isRace))) view = 'overview';
-        views.replaceChildren(...VIEWS.filter(([id]) => (id !== 'debrief' || inSnap) && (id !== 'strategy' || (d && d.isRace))).map(([id, label]) => h('button', {
+        if ((view === 'debrief' && !inSnap) || ((view === 'strategy' || view === 'battles' || view === 'review') && !(d && d.isRace))) view = 'overview';
+        views.replaceChildren(...VIEWS.filter(([id]) => (id !== 'debrief' || inSnap) && (!['strategy', 'battles', 'review'].includes(id) || (d && d.isRace))).map(([id, label]) => h('button', {
           type: 'button', role: 'tab', class: 'ana__view', 'aria-selected': String(id === view),
           onclick: () => { view = id; sig = ''; draw(); },
         }, label)));
@@ -937,6 +984,12 @@
         } else if (view === 'strategy') {
           if (!strView || strView.id !== d.id) strView = { id: d.id, node: strategy(d) };
           if (!body.contains(strView.node)) body.replaceChildren(strView.node);
+        } else if (view === 'review') {
+          if (!rvwView || rvwView.id !== d.id) rvwView = { id: d.id, node: reviewView(d) };
+          if (!body.contains(rvwView.node)) body.replaceChildren(rvwView.node);
+        } else if (view === 'battles') {
+          if (!btlView || btlView.id !== d.id) btlView = { id: d.id, node: battlesView(d) };
+          if (!body.contains(btlView.node)) body.replaceChildren(btlView.node);
         } else if (view === 'laps') {
           if (!lapView || lapView.id !== d.id) lapView = { id: d.id, node: lapVsLap(d) };
           if (!body.contains(lapView.node)) body.replaceChildren(lapView.node);

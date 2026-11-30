@@ -1,6 +1,7 @@
 const { SEVERITY, CATEGORY } = require('./cards');
 const { laps } = require('../../lib/format');
 const { planText } = require('../../analysis/racePlan');
+const { cutCall } = require('../../analysis/cutCall');
 
 /** @typedef {import('./cards').RuleContext} RuleContext */
 
@@ -24,6 +25,8 @@ const CHEAP_STOP_MIN_LAPS_LEFT = 3;
 // The pit-timing simulator's best lap is this one, by at least this much
 // over the next best - a near-tie is the driver's choice, not a call.
 const PIT_WINDOW_MARGIN_S = 1.5;
+// The stop is counted down from this many laps out.
+const PIT_COUNTDOWN_LAPS = 2;
 
 // --- Safety car / VSC / red flag: the options, once per decision ---
 /** @param {RuleContext} ctx */
@@ -90,12 +93,46 @@ function undercutWindow({ racing, greenRacing, analysis, onTrack, ahead, aheadRo
   }
 }
 
+// --- Undercut, cover and overcut as the headline call (analysis/cutCall.js) ---
+// Settled 5 s on kind and car; a BOX (cover or undercut) then holds until you or that car pit, or the race is neutralised,
+// so a gap wobbling past a threshold doesn't take the call back.
+const OVERCUT_WINDOW_MS = 20000; // a car that pitted from just ahead this recently is an overcut chance
+/** @param {RuleContext} ctx */
+function cutCallRule({ racing, greenRacing, neutralised, analysis, ahead, behind, aheadRow, behindRow, gapAheadNow, gapBehindNow, onTrack, ordered, playerIdx, player, myTyreAge, lapsLeft, nameOf, settled, mem, out, clock }) {
+  const hold = mem.cutHold;
+  if (hold) {
+    const target = ordered.find((c) => c.carIndex === hold.carIndex);
+    const over = !racing || neutralised || !onTrack(player) || !target || !onTrack(target);
+    if (!over) return void (out.cutCall = hold.call);
+    mem.cutHold = null;
+  }
+  if (!(racing && greenRacing)) return;
+  const best = analysis && analysis.pitTiming && analysis.pitTiming.options.find((o) => o.best);
+  const pitted = ordered.find((c) => c.carIndex !== playerIdx && c.pitEntryAtMs && clock() - c.pitEntryAtMs < OVERCUT_WINDOW_MS
+    && c.pitEntryPlayerPosition != null && c.pitEntryPosition === c.pitEntryPlayerPosition - 1);
+  const side = (c, row, gap, justPitted = false) => (c && row ? { name: nameOf(c), gapMs: gap, stopInLaps: row.stopInLaps, tyresAgeLaps: row.tyresAgeLaps, justPitted, carIndex: c.carIndex } : null);
+  const rowOf = (c) => (analysis && analysis.field ? analysis.field.find((r) => r.carIndex === c.carIndex) : null) || {};
+  const call = cutCall({
+    lapsLeft,
+    myTyreAge,
+    myDegMsPerLap: analysis && analysis.tyreModel && analysis.tyreModel.mine ? analysis.tyreModel.mine.degMsPerLap : null,
+    myStopDueInLaps: best ? best.inLaps : null,
+    ahead: pitted ? side(pitted, rowOf(pitted), 0, true) : onTrack(ahead) ? side(ahead, aheadRow, gapAheadNow) : null,
+    behind: onTrack(behind) ? side(behind, behindRow, gapBehindNow) : null,
+  });
+  if (!call || !settled('cut-call', `${call.kind}:${call.target}`)) return;
+  out.cutCall = call;
+  const carIndex = call.target === (pitted && nameOf(pitted)) ? pitted.carIndex : behind && call.target === nameOf(behind) ? behind.carIndex : ahead ? ahead.carIndex : null;
+  if (call.kind !== 'overcut' && carIndex != null) mem.cutHold = { carIndex, call };
+}
+
 // --- A neighbour about to box: their stop changes your race ---
 /** @param {RuleContext} ctx */
 function rivalStop({ racing, greenRacing, neutralised, onTrack, ahead, behind, aheadRow, behindRow, gapAheadNow, gapBehindNow, nameOf, settled, upsert, expire, clock }) {
   const due = [[ahead, aheadRow, 'ahead', gapAheadNow], [behind, behindRow, 'behind', gapBehindNow]]
     .find(([c, row, , gap]) => onTrack(c) && row && row.stopInLaps != null && row.stopInLaps <= RIVAL_STOP_WITHIN && gap > 0 && gap <= RIVAL_STOP_GAP_MS);
-  if (racing && greenRacing && !neutralised && due && settled('rival-stop', `${due[0].carIndex}`)) {
+  // Side and estimate in the key: a car swapping places with you, or its estimate wobbling, rewrote the card 9 times in 3 laps.
+  if (racing && greenRacing && !neutralised && due && settled('rival-stop', `${due[0].carIndex}:${due[2]}:${due[1].stopInLaps}`)) {
     const [c, row, side] = due;
     upsert('rival-stop', {
       severity: SEVERITY.INFO,
@@ -110,18 +147,28 @@ function rivalStop({ racing, greenRacing, neutralised, onTrack, ahead, behind, a
 
 // --- Pit window: the simulator says this lap is the one ---
 /** @param {RuleContext} ctx */
-function pitWindow({ racing, greenRacing, analysis, out, upsert, expire, clock }) {
+function pitWindow({ racing, greenRacing, analysis, settled, out, upsert, expire, clock }) {
   const pt = analysis && analysis.pitTiming;
   const best = pt && pt.options.find((o) => o.best);
-  if (racing && greenRacing && best && best.inLaps === 0 && pt.marginS >= PIT_WINDOW_MARGIN_S) {
-    out.pitWindow = `Pit window - box this lap, rejoin P${best.rejoinPosition}${best.inTraffic ? ' in traffic' : ''} on ${best.compoundName.toLowerCase()}s`;
+  const sure = racing && greenRacing && best && best.inLaps != null && pt.marginS >= PIT_WINDOW_MARGIN_S;
+  const rejoin = () => `rejoin P${best.rejoinPosition}${best.inTraffic ? ' in traffic' : ''} on ${best.compoundName.toLowerCase()}s`;
+  if (sure && best.inLaps === 0) {
+    out.pitWindow = `Pit window - box this lap, ${rejoin()}`;
     upsert('pit-window', {
       severity: SEVERITY.ADVISORY,
       category: CATEGORY.STRATEGY,
       message: `${out.pitWindow}, ${pt.marginS.toFixed(1)}s better than waiting`,
       expiresAtMs: clock() + 5000,
     });
-  } else {
+  } else if (sure && best.inLaps <= PIT_COUNTDOWN_LAPS && settled('pit-countdown', `${best.inLaps}`)) {
+    // The countdown: in three races the driver boxed a lap or two before "box this lap" and never heard it coming.
+    upsert('pit-window', {
+      severity: best.inLaps === 1 ? SEVERITY.ADVISORY : SEVERITY.INFO,
+      category: CATEGORY.STRATEGY,
+      message: `Box ${best.inLaps === 1 ? 'next lap' : `in ${best.inLaps} laps`} - ${rejoin()}`,
+      expiresAtMs: clock() + 5000,
+    });
+  } else if (!(sure && best.inLaps <= PIT_COUNTDOWN_LAPS)) {
     expire('pit-window');
   }
 }
@@ -191,7 +238,7 @@ function racePlan({ analysis, upsert, expire, clock }) {
     upsert('race-plan', {
       severity: SEVERITY.INFO,
       category: CATEGORY.STRATEGY,
-      message: `Plan, ${planText(rp.best)}${rp.other ? ` (${rp.other.stops} stop${rp.other.stops === 1 ? '' : 's'} ~${Math.round(rp.other.slowerMs / 1000)}s slower)` : ''}`,
+      message: rp.chosen ? `Your plan, ${planText(rp.chosen)}` : `Plan, ${planText(rp.best)}${rp.other ? ` (${rp.other.stops} stop${rp.other.stops === 1 ? '' : 's'} ~${Math.round(rp.other.slowerMs / 1000)}s slower)` : ''}`,
       expiresAtMs: clock() + 5000,
     });
   } else {
@@ -216,4 +263,5 @@ function start({ racing, player, mem, upsert, clock }) {
   }
 }
 
-module.exports = { scOptions, tyrePayback, undercutWindow, rivalStop, pitWindow, cheapStop, neighbourPitted, racePlan, start, CHEAP_STOP_MIN_LAPS_LEFT };
+module.exports = {
+  cutCallRule, scOptions, tyrePayback, undercutWindow, rivalStop, pitWindow, cheapStop, neighbourPitted, racePlan, start, CHEAP_STOP_MIN_LAPS_LEFT };

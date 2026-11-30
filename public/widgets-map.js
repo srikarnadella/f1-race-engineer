@@ -24,6 +24,8 @@
           <div class="w-map__modes" role="group" aria-label="Compare against">
             <button type="button" class="tool" data-ref="laps" aria-pressed="false">Your laps</button>
             <button type="button" class="tool" data-ref="ahead" aria-pressed="false">Car ahead</button>
+            <button type="button" class="tool" data-ref="best" aria-pressed="false" hidden>Last lap vs best</button>
+            <select class="w-map__driver" data-ref="driver" aria-label="Your last lap against a driver's best" hidden><option value="">vs driver…</option></select>
           </div>
           <svg class="w-map__svg" viewBox="0 0 ${SIZE} ${SIZE}" role="img" aria-label="Track map"><g data-ref="segs"></g><g data-ref="dots"></g></svg>
           <p class="w-map__sum" data-ref="sum"></p>
@@ -37,13 +39,23 @@
       const dots = new Map();
       let last = null;
 
-      for (const mode of ['laps', 'ahead']) {
+      for (const mode of ['laps', 'ahead', 'best']) {
         r[mode].addEventListener('click', () => {
           chosen = mode;
           shownLoss = undefined;
           if (last) paint(last);
         });
       }
+      // Qualifying: your last lap against a driver's best; the bridge works it out (loss.driver) once it knows who.
+      r.driver.addEventListener('change', () => {
+        const send = window.RaceWidgets.sendToBridge;
+        if (send) send({ type: 'map-driver', name: r.driver.value || null });
+        chosen = r.driver.value ? 'driver' : null;
+        shownLoss = undefined;
+        if (last) paint(last);
+      });
+      let quali = false;
+      let driverSig = '';
 
       function place(outline) {
         const xs = outline.map((p) => p[0]);
@@ -78,11 +90,12 @@
       // The colours and the line under the map, for the comparison picked.
       function paint(loss) {
         const hasAhead = !!(loss && loss.ahead);
-        const mode = chosen || (hasAhead ? 'ahead' : 'laps');
-        r.laps.classList.toggle('is-active', mode === 'laps');
-        r.ahead.classList.toggle('is-active', mode === 'ahead');
-        r.laps.setAttribute('aria-pressed', String(mode === 'laps'));
-        r.ahead.setAttribute('aria-pressed', String(mode === 'ahead'));
+        const mode = chosen || (quali ? 'best' : hasAhead ? 'ahead' : 'laps');
+        for (const m of ['laps', 'ahead', 'best']) {
+          r[m].classList.toggle('is-active', mode === m);
+          r[m].setAttribute('aria-pressed', String(mode === m));
+        }
+        r.driver.classList.toggle('is-active', mode === 'driver');
         const cmp = loss && loss[mode];
         const sectors = cmp && Array.isArray(cmp.sectors) ? cmp.sectors : null;
         const big = sectors ? Math.max(SCALE_MS, ...sectors.map(Math.abs)) : 1;
@@ -94,16 +107,36 @@
           else seg.removeAttribute('stroke-opacity');
         });
         if (!cmp) {
-          setText(r.sum, mode === 'ahead' ? 'Needs a clean lap from you and from the car ahead.' : 'Needs two clean laps (no pit stop or safety car).');
+          setText(r.sum, mode === 'ahead' ? 'Needs a clean lap from you and from the car ahead.' : mode === 'driver' ? 'Needs a clean lap from you and from that driver.' : mode === 'best' ? 'Needs a lap slower than your best to show where it went.' : 'Needs two clean laps (no pit stop or safety car).');
           return;
         }
         const total = sectors.reduce((a, b) => a + b, 0);
-        const vs = mode === 'ahead' ? (cmp.name || 'the car ahead') : 'your laps before';
+        const vs = mode === 'ahead' ? (cmp.name || 'the car ahead') : mode === 'best' ? 'your best lap' : mode === 'driver' ? `${cmp.name || 'that driver'}'s best lap` : 'your laps before';
         const lead = Math.abs(total) < EVEN_MS ? `Level with ${vs}` : `${s1(total)}s ${total > 0 ? 'slower' : 'faster'} than ${vs}`;
         setText(r.sum, cmp.worst ? `${lead} - most lost ${where(cmp.worst)} (${s1(cmp.worst.ms)}s)` : `${lead} - nowhere slower`);
       }
 
       return (s) => {
+        const q = s.analysis && s.analysis.quali;
+        quali = !!q;
+        r.ahead.hidden = quali;
+        r.best.hidden = !quali;
+        r.driver.hidden = !quali;
+        const names = q && Array.isArray(q.order) ? q.order.filter((e) => !e.isPlayer && e.bestMs != null).map((e) => e.name) : [];
+        if (names.join('|') !== driverSig) {
+          driverSig = names.join('|');
+          const keep = r.driver.value;
+          const first = document.createElement('option');
+          first.value = '';
+          first.textContent = 'vs driver…';
+          r.driver.replaceChildren(first, ...names.map((n) => {
+            const o = document.createElement('option');
+            o.value = n;
+            o.textContent = n;
+            return o;
+          }));
+          if (names.includes(keep)) r.driver.value = keep;
+        }
         const m = s.map;
         const outline = m && m.outline;
         r.msg.hidden = !!outline;

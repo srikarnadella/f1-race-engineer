@@ -147,7 +147,7 @@ function ersSuggestion({ pct, linePct = pct, trend, mode, gapAheadMs, gapBehindM
     if (linePct < ATTACK_MIN_PCT && !overtakeReady) return s('ERS: Medium', `Harvest a lap, then attack - battery ${atLine}`, `Battery ${atLine} - harvest this lap in Medium, attack on the next`);
   }
   if (trend != null && trend <= DRAIN_ALERT_PCT_PER_LAP) {
-    const lapsOfBattery = Math.floor(pct / -trend);
+    const lapsOfBattery = Math.floor(linePct / -trend); // the line figure: the live one moved this 4 -> 1 inside a lap
     if (lapsLeft == null || lapsOfBattery < lapsLeft) {
       const fix = mode >= 2 ? 'ERS: Medium' : 'ERS: None for a sector';
       return s(fix, `Dropping ${Math.abs(trend).toFixed(0)}%/lap - ${emptyIn(lapsOfBattery)}`, `Battery dropping ${Math.abs(trend).toFixed(0)}% a lap, ${emptyIn(lapsOfBattery)} - ${fix.replace(': ', ' to ')} to save it`);

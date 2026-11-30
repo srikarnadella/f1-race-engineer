@@ -8,6 +8,8 @@ const CRITICAL_EVENT_CODES = new Set(['SCAR', 'RDFL']);
 const RADIO_PENALTY_TYPES = new Set([0, 1, 4, 5]); // not 6 ("Disqualified"): sent in F1 26 to a driver who raced on
 const PENALTY_WARNING = 5;
 const EVENT_CARD_MS = 8000;
+// The game's warning event and the track-limits count land up to ~0.3 s apart, in either order.
+const SAME_WARNING_MS = 2000;
 // vehicleFiaFlags / zoneFlag: 0 none, 1 green, 2 blue, 3 yellow.
 const FIA_BLUE = 2;
 const FIA_YELLOW = 3;
@@ -25,8 +27,12 @@ function penalties(ctx) {
   if (tl.count < mem.trackLimitsSaid) mem.trackLimitsSaid = tl.count; // a flashback took one back
   if (ctx.trackLimitNew) {
     mem.trackLimitsSaid = tl.count;
+    mem.trackLimitsAt = clock();
+    // The game's warning card for the same infringement is already up: say the detail on it, not beside it.
+    const w = mem.warningCard;
+    const id = w && clock() - w.at < SAME_WARNING_MS ? w.id : `track-limits:${tl.count}`;
     const where = !tl.last ? '' : tl.last.corner != null ? ` at turn ${tl.last.corner}` : ` at ${(tl.last.atM / 1000).toFixed(1)} km`;
-    upsert(`track-limits:${tl.count}`, {
+    upsert(id, {
       severity: SEVERITY.ADVISORY,
       category: CATEGORY.FLAG,
       message: `Track limits - warning ${tl.count}${where}${tl.sameAgain ? ', same corner again - keep it inside there' : ''}`,
@@ -137,10 +143,13 @@ function events({ fieldModel, playerIdx, trackLimitNew, mem, upsert, clock }) {
     if (event.seq <= mem.lastEventSeq) continue;
     mem.lastEventSeq = event.seq;
     if (!ALERT_EVENT_CODES.has(event.code) || clock() - event.atMs >= EVENT_CARD_MS) continue;
-    if (trackLimitNew && event.code === 'PENA' && event.penaltyType === PENALTY_WARNING) continue;
+    const warning = event.code === 'PENA' && event.penaltyType === PENALTY_WARNING;
+    if (warning && (trackLimitNew || clock() - mem.trackLimitsAt < SAME_WARNING_MS)) continue;
     const card = eventCard(event, playerIdx, fieldModel, mem);
     if (!card) continue;
-    upsert(card.id || `event-${event.seq}`, {
+    const id = card.id || `event-${event.seq}`;
+    if (warning && event.vehicleIdx === playerIdx) mem.warningCard = { id, at: clock() };
+    upsert(id, {
       // Only a deployment interrupts; "SC in this lap" / "race resumed" are follow-ups.
       severity: card.severity || (CRITICAL_EVENT_CODES.has(event.code) && !(event.safetyCarEventType > 0) ? SEVERITY.CRITICAL : SEVERITY.INFO),
       category: CATEGORY.FLAG,

@@ -158,8 +158,10 @@
         // A call that dropped off and came back (a margin hovering at its
         // threshold) isn't news again so soon - unless it got more serious.
         const recent = recentlySaid.get(i.id);
-        const prevKey = prev || (recent && now - recent.at < VOICE_REPEAT_MS ? recent.key : null);
-        const escalated = prevKey && SEVERITY_RANK[i.severity] > SEVERITY_RANK[prevKey.split('|')[0]];
+        const recentKey = recent && now - recent.at < VOICE_REPEAT_MS ? recent.key : null;
+        const prevKey = prev || recentKey;
+        // Measured against what was last *said*: a call dipping advisory -> info -> advisory isn't news each rise.
+        const escalated = prevKey && SEVERITY_RANK[i.severity] > SEVERITY_RANK[(recentKey || prevKey).split('|')[0]];
         spoken.set(i.id, key);
         if (prevKey && !escalated && !(i.id === 'ers' && prevKey !== key)) continue;
         if (voiceMode === 'key' && i.severity === 'info') continue;

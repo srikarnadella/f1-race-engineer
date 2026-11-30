@@ -232,3 +232,28 @@ test('calls audit: a fuel call with no fuel readings cannot be judged', () => {
   assert.strictEqual(c.verdict, 'unclear');
   assert.match(c.why, /fuel/i);
 });
+
+// Cut calls (docs/superpowers/plans/2026-11-29-03-undercut-overcut-calls.md): right when you are ahead of the car two laps
+// after you have both stopped. The car is the one beside you in the order when the call was made.
+test('calls audit: a cover is right when you are still ahead of the car behind once you have both stopped, wrong when it got by', () => {
+  // You P3, car 1 P4 behind; both stop: you on lap 10, it on lap 10 too.
+  const laps = (endAhead) => race({
+    player: (lap) => ({ position: endAhead || lap < 12 ? 3 : 4, pit: lap === 10 || lap === 11 }),
+    field: (c, lap) => ({ position: c === 1 ? (endAhead || lap < 12 ? 4 : 3) : c === 2 ? 1 : c === 3 ? 2 : 5, pit: c === 1 && (lap === 10 || lap === 11) }),
+  });
+  const [right] = only(laps(true), [call(10, 'BOX', 'cover')]);
+  assert.strictEqual(right.verdict, 'right', right.why);
+  assert.match(right.why, /P3 against their P4/);
+  assert.strictEqual(only(laps(false), [call(10, 'BOX', 'cover')])[0].verdict, 'wrong');
+});
+
+test('calls audit: an undercut BOX and an overcut PUSH are graded on the car ahead; a car that never stopped leaves it unclear', () => {
+  // You P4, car 1 P3 ahead. You stop lap 8, it stops lap 10; after both you are P3, it P4.
+  const laps = race({
+    player: (lap) => ({ position: lap < 12 ? 4 : 3, pit: lap === 8 || lap === 9 }),
+    field: (c, lap) => ({ position: c === 1 ? (lap < 12 ? 3 : 4) : c === 2 ? 1 : c === 3 ? 2 : 5, pit: c === 1 && (lap === 10 || lap === 11) }),
+  });
+  assert.strictEqual(only(laps, [call(8, 'BOX', 'undercut-box')])[0].verdict, 'right');
+  const never = race({ player: (lap) => ({ position: 4, pit: lap === 8 || lap === 9 }), field: (c) => ({ position: c === 1 ? 3 : c === 2 ? 1 : c === 3 ? 2 : 5 }) });
+  assert.strictEqual(only(never, [call(8, 'BOX', 'undercut-box')])[0].verdict, 'unclear');
+});

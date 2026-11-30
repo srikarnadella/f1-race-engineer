@@ -87,6 +87,7 @@ const NOT_IN_THE_SYNTHETIC_RACE = [
   '$.debrief.sessions[].fieldBestSectors[] (empty)', // the synthetic race has no Session History packets
   '$.debrief.sessions[].points (empty)', // ...nor a final classification
   '$.debrief.sessions[].positionChart (empty)', // ...nor Lap Positions
+  '$.debrief.sessions[].leftEarly (empty)', // a race: nobody leaves a qualifying early (test/debrief.test.js covers it)
   '$.setup.source (empty)', // no setup spreadsheet imported
   '$.setup.history (empty)', // no earlier session at this track in the store
   '$.map.outline (empty)', // no clean lap of the track yet
@@ -335,4 +336,16 @@ test('battle sides: with no gap to show, the gap is marked empty, not a huge das
     assert.ok(gaps.length >= 2, id);
     for (const g of gaps) assert.ok(g.classList.contains('is-empty'), `${id}: ${g.outerHTML}`);
   }
+});
+
+test('debrief summary: a qualifying you left early says so, so the field\'s later times read right (Interlagos, 20 Nov 2026)', () => {
+  const p = replay(syntheticPackets());
+  let snap = p.tick();
+  while (!snap.debrief) snap = p.tick();
+  const deb = dashboard().mounted.find((w) => w.id === 'debrief');
+  const race = snap.debrief.sessions[0];
+  deb.update({ ...snap, debrief: { sessions: [{ ...race, isRace: false, sessionName: 'Short qualifying', leftEarly: { lap: 3, timeLeftS: 552 } }] } });
+  assert.match(deb.card.querySelector('.w-deb__left').textContent, /^You left on lap 3 with 9:12 to go; the field's times after that are the game's\.$/);
+  deb.update({ ...snap, debrief: { sessions: [{ ...race, leftEarly: null }] } });
+  assert.strictEqual(deb.card.querySelector('.w-deb__left'), null);
 });

@@ -15,6 +15,7 @@ const SAVED_SHARE = 0.95; // used this much of its old fuel a lap or less after 
 
 const RULE_KINDS = new Set(['pit', 'neutralised', 'red-flag', 'penalty', 'too-late', 'finished']);
 const PUSH_KINDS = new Set(['ok', 'undercut', 'rain']);
+const CUT_KINDS = new Set(['cover', 'undercut-box', 'overcut']); // analysis/cutCall.js: graded on the car beside you
 
 const s = (ms) => `${(ms / 1000).toFixed(1)}s`;
 const green = (l) => !l.pit && !l.neutralised && l.lapMs > 0;
@@ -149,7 +150,26 @@ function auditCalls(calls, laps) {
       if (before != null && after != null && after < before * SAVED_SHARE) return { verdict: 'unclear', why: `${laps}, but it used less from the call (${after.toFixed(2)} against ${before.toFixed(2)} kg a lap): the save may be why` };
       return { verdict: 'wrong', why: `${laps}: spare, and it never used less after the call` };
     }
-    // shortcut: pit-window and undercut-offer calls aren't graded yet (the dataset has none); add a rule when a race does.
+    if (CUT_KINDS.has(c.kind)) {
+      // The car beside you when the call was made (behind for a cover; ahead for an undercut, and the lap before for an
+      // overcut, as that car has just stopped), then the order two laps after you have both stopped.
+      const at = (car, lap) => laps.find((l) => l.carIndex === car && l.lapNum === lap);
+      const lookLap = c.kind === 'overcut' ? c.lapNum - 1 : c.lapNum;
+      const me = at(mine.length ? mine[0].carIndex : null, lookLap);
+      const want = me && me.position ? me.position + (c.kind === 'cover' ? 1 : -1) : null;
+      const them = want ? laps.find((l) => l.lapNum === lookLap && l.position === want && !l.isPlayer) : null;
+      if (!them) return { verdict: 'unclear', why: 'Nobody beside you in the order when it was called' };
+      const firstStop = (car) => (laps.filter((l) => l.carIndex === car && l.pit && l.lapNum >= c.lapNum - 1).sort((a, b) => a.lapNum - b.lapNum)[0] || {}).lapNum;
+      const mineStop = firstStop(me.carIndex);
+      const theirStop = firstStop(them.carIndex);
+      if (mineStop == null || theirStop == null) return { verdict: 'unclear', why: `${mineStop == null ? 'You' : 'They'} did not stop after the call` };
+      const judge = Math.max(mineStop, theirStop) + 2;
+      const a = at(me.carIndex, judge);
+      const b = at(them.carIndex, judge);
+      if (!a || !b || !a.position || !b.position) return { verdict: 'unclear', why: 'The race ended before both stops played out' };
+      return { verdict: a.position < b.position ? 'right' : 'wrong', why: `P${a.position} against their P${b.position} two laps after both stops` };
+    }
+    // shortcut: pit-window calls aren't graded yet (the dataset has none); add a rule when a race does.
     return { verdict: 'unclear', why: 'No test for this call yet' };
   };
 

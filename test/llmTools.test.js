@@ -31,7 +31,7 @@ function open(t) {
 test('llm tools: each one is a named function with a JSON schema, and none takes SQL', (t) => {
   const tools = open(t);
   const names = tools.schemas.map((s) => s.function.name);
-  assert.deepStrictEqual(names.sort(), ['battery', 'calls', 'calls_review', 'car_balance', 'compare_laps', 'events', 'field_pace', 'gaps', 'lap_coaching', 'lap_losses', 'lap_times', 'lift_and_coast', 'pit_stops', 'race_summary', 'results', 'sessions', 'steering_balance', 'stints', 'track_history', 'tyres']);
+  assert.deepStrictEqual(names.sort(), ['battery', 'calls', 'calls_review', 'car_balance', 'compare_laps', 'driver_profile', 'events', 'field_pace', 'gaps', 'lap_coaching', 'lap_losses', 'lap_times', 'lift_and_coast', 'pit_stops', 'race_summary', 'results', 'sessions', 'steering_balance', 'stints', 'track_history', 'tyres']);
   for (const s of tools.schemas) {
     assert.strictEqual(s.type, 'function');
     assert.ok(s.function.description.length > 20, s.function.name);
@@ -154,4 +154,12 @@ test('llm tools: battery - where a lap used and got back its charge, and what to
   assert.ok(!b.error, b.error);
   assert.ok(b.startPct >= 0 && b.endPct >= 0 && b.lap > 1);
   assert.ok(Array.isArray(b.deployed) && Array.isArray(b.harvested) && Array.isArray(b.advice));
+});
+
+test('llm tools: driver_profile is the driver profile, across every race, with no session needed', (t) => {
+  const tools = open(t);
+  const p = tools.run('driver_profile', {});
+  assert.ok(p.races >= 1, JSON.stringify(p).slice(0, 200));
+  assert.ok('vsFieldPct' in p.pace);
+  assert.ok(Array.isArray(p.strengths) && Array.isArray(p.workOn));
 });

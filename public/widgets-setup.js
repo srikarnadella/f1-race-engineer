@@ -151,6 +151,7 @@
           <section class="w-brief__head"><span class="w-label">Briefing</span><div class="w-su__head"><b data-ref="title">Briefing</b></div></section>
           <p class="w-brief__msg" data-ref="msg" hidden></p>
           <div class="w-brief__grid" data-ref="grid"></div>
+          <section class="w-brief__last" data-ref="last" hidden><h3>Last time here, work on</h3><ul data-ref="lastList"></ul></section>
         </div>`);
       const cell = (label, value, note) => {
         const d = document.createElement('div');
@@ -184,6 +185,13 @@
           if (b.stops != null) cells.push(['Usual stops', String(b.stops)]);
           if (b.pitLossS != null) cells.push(['Pit stop cost', `${b.pitLossS} s`]);
           for (const w of b.wear) cells.push([`${COMPOUND_NAME[w.compound]} wear`, `+${(w.msPerLap / 1000).toFixed(3)} s`, 'a lap']);
+        }
+        // What the last race here left to work on (data/raceReview.js homework).
+        const lastTime = (b && Array.isArray(b.lastTime)) ? b.lastTime : [];
+        r.last.hidden = !lastTime.length;
+        if (r.lastList.dataset.sig !== lastTime.join('|')) {
+          r.lastList.dataset.sig = lastTime.join('|');
+          r.lastList.replaceChildren(...lastTime.map((x) => { const li = document.createElement('li'); li.textContent = x; return li; }));
         }
         const sig = JSON.stringify(cells);
         if (r.grid.dataset.sig !== sig) {

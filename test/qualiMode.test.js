@@ -33,7 +33,7 @@ test('quali mode: the race screens give way to Lap, Order and Plan in a qualifyi
   assert.deepStrictEqual(tabs(app).filter((l) => !/Home/.test(l)), ['Drive', 'Battle', 'Strategy', 'Weather', 'Custom']);
   assert.strictEqual(app.activeTab(), 'Drive');
   app.send(withQuali(quali()));
-  assert.deepStrictEqual(tabs(app).filter((l) => !/Home/.test(l)), ['Lap', 'Order', 'Plan', 'Custom']);
+  assert.deepStrictEqual(tabs(app).filter((l) => !/Home/.test(l)), ['Lap', 'Order', 'Plan', 'Map', 'Custom']);
   assert.strictEqual(app.activeTab(), 'Lap', 'the screen you were on means nothing now');
   app.send(race());
   assert.deepStrictEqual(tabs(app).filter((l) => !/Home/.test(l)), ['Drive', 'Battle', 'Strategy', 'Weather', 'Custom']);
@@ -202,5 +202,32 @@ test('quali mode: back in a race, a request for Drive is just Drive', (t) => {
   app.send(race());
   app.window.document.dispatchEvent(new app.window.CustomEvent('undercut:show', { detail: 'drive' }));
   assert.strictEqual(app.activeTab(), 'Drive');
+  assert.deepStrictEqual(app.errors, []);
+});
+
+// The qualifying Map screen (docs/superpowers/plans/2026-11-29-05-qualifying.md): your last lap against your best by
+// default, or against a driver you pick (sent to the bridge, which answers with loss.driver).
+const OUTLINE = [[0, 0], [100, 0], [100, 100], [0, 100]];
+const sectors = (k, v) => Array.from({ length: 25 }, (_, i) => (i === k ? v : 10));
+const withMap = (loss) => ({ ...withQuali(quali()), map: { trackId: 7, cars: [], outline: OUTLINE, loss } });
+
+test('quali map: the last lap against your best by default, and a driver picked from the order', (t) => {
+  const app = open(t);
+  app.connect();
+  const sent = [];
+  app.send(withMap({ laps: null, ahead: null, best: { lapNum: 3, bestLapNum: 2, sectors: sectors(6, 200), worst: { sector: 6, ms: 200, corner: 4 } }, driver: null }));
+  app.bridge().send = (m) => sent.push(JSON.parse(m));
+  [...app.window.document.querySelectorAll('.tab')].find((b) => b.lastChild.textContent === 'Map').click();
+  app.send(withMap({ laps: null, ahead: null, best: { lapNum: 3, bestLapNum: 2, sectors: sectors(6, 200), worst: { sector: 6, ms: 200, corner: 4 } }, driver: null }));
+  const doc = app.window.document;
+  assert.strictEqual(doc.querySelector('[data-ref="best"]').getAttribute('aria-pressed'), 'true');
+  assert.match(text(app, '.w-map__sum'), /^0\.44s slower than your best lap - most lost into turn 4 \(0\.20s\)/);
+  const pick = doc.querySelector('.w-map__driver');
+  assert.deepStrictEqual([...pick.options].map((o) => o.value).filter(Boolean), ['LECLERC', 'HAMILTON', 'ALONSO'], 'drivers with a time, not you');
+  pick.value = 'LECLERC';
+  pick.dispatchEvent(new app.window.Event('change', { bubbles: true }));
+  assert.deepStrictEqual(sent[sent.length - 1], { type: 'map-driver', name: 'LECLERC' });
+  app.send(withMap({ laps: null, ahead: null, best: null, driver: { name: 'LECLERC', sectors: sectors(12, -30), worst: { sector: 3, ms: 10, corner: null } } }));
+  assert.match(text(app, '.w-map__sum'), /than LECLERC's best lap/);
   assert.deepStrictEqual(app.errors, []);
 });

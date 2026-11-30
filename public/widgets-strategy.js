@@ -2,7 +2,7 @@
 // Registers into window.RaceWidgets.widgets (widgets.js, which loads first, has the shared helpers).
 (function () {
   'use strict';
-  const { widgets: W, setText, setTone, setCompound, compoundBadge, template, secs, isNum, esc, badge, degText, lapsTxt, COMPOUND_NAME, WEATHER } = window.RaceWidgets;
+  const { widgets: W, setText, setTone, setCompound, compoundBadge, template, secs, isNum, esc, badge, degText, lapsTxt, fmtLap, COMPOUND_NAME, WEATHER } = window.RaceWidgets;
 
   // The places a stop that ran short or long would give (analysis rejoin.range: 80%, from the scatter of the
   // measured stops): one pip per place, the predicted one filled. Hidden when there is only one.
@@ -295,6 +295,169 @@
           col.append(pct, bar, when);
           return col;
         }));
+      };
+    },
+  };
+  // ---------- Strategy sandbox (the garage before a race) ----------
+  // The engineer's plan, and yours priced against it by the bridge (/api/plan: the same model, lap by lap with your typical
+  // race lap). Nothing is priced here; the page sends the stints and shows the answer.
+  const SBX_DRY = [16, 17, 18];
+  const SBX_MAX_STINTS = 4;
+  W.sandbox = {
+    title: 'Strategy',
+    description: 'Before a race: try your own stops and tyres, priced lap by lap against the engineer\'s plan',
+    tall: true,
+    mount(el) {
+      const mk = (tag, cls, text) => {
+        const n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text != null) n.textContent = text;
+        return n;
+      };
+      const head = mk('p', 'sbx__head');
+      const engineer = mk('p', 'sbx__engineer');
+      const editor = mk('div', 'sbx__editor');
+      const addBtn = mk('button', 'sbx__add', '+ stop');
+      addBtn.type = 'button';
+      const delta = mk('p', 'sbx__delta');
+      const boxes = mk('p', 'sbx__boxes dim');
+      const warnings = mk('ul', 'sbx__warnings');
+      const chart = mk('div', 'sbx__chart');
+      const note = mk('p', 'sbx__note dim', 'The model knows each set\'s pace, how fast it wears and the pit loss. It does not know traffic or safety cars.');
+      const yours = mk('div', 'sbx__yours');
+      const use = mk('button', 'sbx__use', 'Use my plan');
+      use.type = 'button';
+      const chosenLine = mk('p', 'sbx__chosen');
+      yours.append(mk('h3', 'sbx__title', 'Your plan'), editor, addBtn, delta, boxes, warnings, use, chosenLine);
+      let following = false; // the engineer follows the plan you sent
+      // The bridge keeps the pick for this session; the race-plan radio card then says "Your plan".
+      use.addEventListener('click', () => {
+        const send = window.RaceWidgets.sendToBridge;
+        if (send) send({ type: 'plan', stints: following ? null : stints.map((x) => `${x.compound}:${x.laps}`).join(',') });
+      });
+      el.replaceChildren(head, engineer, yours, chart, note);
+
+      let key = null; // the race plan this editor was set up from
+      let plan = null;
+      let stints = [];
+      let bestLaps = null;
+      let timer = null;
+      let asked = 0;
+      const ask = async (list) => {
+        const res = await fetch(`/api/plan?stints=${encodeURIComponent(list.map((x) => `${x.compound}:${x.laps}`).join(','))}`);
+        return res.json();
+      };
+      const same = () => stints.length === plan.best.stints.length && stints.every((x, i) => x.compound === plan.best.stints[i].compound && x.laps === plan.best.stints[i].laps);
+
+      function drawChart(mine) {
+        const series = [bestLaps, mine].filter((x) => x && x.length);
+        if (!series.length) return chart.replaceChildren();
+        const all = series.flat().map((l) => l.ms);
+        const lo = Math.min(...all);
+        const hi = Math.max(...all);
+        const n = Math.max(...series.map((x) => x.length));
+        const ns = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('viewBox', '0 0 600 160');
+        svg.setAttribute('role', 'img');
+        svg.setAttribute('aria-label', 'Lap times of the engineer\'s plan and yours');
+        series.forEach((laps, k) => {
+          const line = document.createElementNS(ns, 'polyline');
+          line.setAttribute('points', laps.map((l, i) => `${((i / Math.max(1, n - 1)) * 600).toFixed(1)},${(150 - ((l.ms - lo) / Math.max(1, hi - lo)) * 140).toFixed(1)}`).join(' '));
+          line.setAttribute('class', k === 0 && series.length > 1 ? 'sbx__line sbx__line--engineer' : 'sbx__line sbx__line--yours');
+          svg.append(line);
+        });
+        const legend = mk('p', 'sbx__legend dim', 'Lap times: the engineer\'s plan (grey) and yours. A step down is a stop onto fresh tyres.');
+        chart.replaceChildren(svg, legend);
+      }
+
+      async function price() {
+        const n = ++asked;
+        let a;
+        try {
+          a = await ask(stints);
+        } catch (_) {
+          a = { error: 'Couldn\'t reach the bridge.' };
+        }
+        if (n !== asked) return; // a newer edit is on its way
+        warnings.replaceChildren(...(a.error ? [a.error] : a.warnings || []).map((w) => mk('li', null, w)));
+        if (a.error) {
+          setText(delta, '');
+          setText(boxes, '');
+          return drawChart(null);
+        }
+        setText(delta, same() ? 'Same as the engineer\'s plan' : `${a.vsBestMs >= 0 ? '+' : '−'}${(Math.abs(a.vsBestMs) / 1000).toFixed(1)}s against the engineer's plan`);
+        delta.classList.toggle('is-worse', a.vsBestMs > 0 && !same());
+        setText(boxes, a.boxLaps.length ? `Box at the end of lap ${a.boxLaps.join(' and ')}` : 'No stop');
+        drawChart(a.laps);
+      }
+      const later = () => {
+        clearTimeout(timer);
+        timer = setTimeout(price, 250);
+      };
+
+      function drawEditor() {
+        editor.replaceChildren(...stints.map((st, i) => {
+          const row = mk('div', 'sbx__stint');
+          const tyre = mk('select', 'sbx__tyre');
+          tyre.setAttribute('aria-label', `Stint ${i + 1} tyre`);
+          for (const c of SBX_DRY) {
+            const o = mk('option', null, COMPOUND_NAME[c]);
+            o.value = String(c);
+            tyre.append(o);
+          }
+          tyre.value = String(st.compound);
+          tyre.addEventListener('change', () => { st.compound = Number(tyre.value); later(); });
+          const laps = mk('input', 'sbx__laps');
+          laps.type = 'number';
+          laps.min = '1';
+          laps.max = String(plan.inputs.totalLaps);
+          laps.value = String(st.laps);
+          laps.setAttribute('aria-label', `Stint ${i + 1} laps`);
+          laps.addEventListener('input', () => {
+            const v = Number(laps.value);
+            if (Number.isInteger(v) && v >= 1) { st.laps = v; later(); }
+          });
+          row.append(tyre, laps, mk('span', 'dim', 'laps'));
+          if (stints.length > 1) {
+            const drop = mk('button', 'sbx__drop', 'Remove');
+            drop.type = 'button';
+            drop.addEventListener('click', () => { stints.splice(i, 1); drawEditor(); later(); });
+            row.append(drop);
+          }
+          return row;
+        }));
+        addBtn.hidden = stints.length >= SBX_MAX_STINTS;
+      }
+      addBtn.addEventListener('click', () => {
+        const last = stints[stints.length - 1];
+        const half = Math.max(1, Math.floor(last.laps / 2));
+        last.laps -= half;
+        stints.push({ compound: SBX_DRY.find((c) => c !== last.compound), laps: half });
+        drawEditor();
+        later();
+      });
+
+      return (s) => {
+        const rp = s.analysis && s.analysis.racePlan;
+        if (!rp || !rp.inputs) {
+          setText(head, 'The strategy sandbox opens in the garage before a race, once the race plan is made.');
+          return;
+        }
+        following = !!rp.chosen;
+        setText(use, following ? 'Back to the engineer\'s plan' : 'Use my plan');
+        setText(chosenLine, following ? `The engineer follows your plan: box at the end of lap ${rp.chosen.boxLaps.join(' and ')}` : '');
+        const k = JSON.stringify([rp.inputs.totalLaps, rp.inputs.pitLossMs, rp.best.stints]);
+        if (k === key) return;
+        key = k;
+        plan = rp;
+        const i = rp.inputs;
+        setText(head, `${i.totalLaps} laps · pit loss ${(i.pitLossMs / 1000).toFixed(1)}s · ${i.baseLapMs ? `your lap ~${fmtLap(i.baseLapMs)}` : 'no race lap of yours here yet: times are against the plan'}`);
+        const word = (n) => `${n} stop${n === 1 ? '' : 's'}`;
+        setText(engineer, `Engineer's plan, ${word(rp.best.stops)}: ${rp.best.stints.map((x) => `${COMPOUND_NAME[x.compound]} ${x.laps}`).join(' → ')}, box at the end of lap ${rp.best.boxLaps.join(' and ')}`);
+        stints = rp.best.stints.map((x) => ({ compound: x.compound, laps: x.laps }));
+        drawEditor();
+        ask(stints).then((a) => { bestLaps = a && a.laps ? a.laps : null; price(); }, () => price());
       };
     },
   };

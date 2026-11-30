@@ -43,6 +43,7 @@ const TOOLS = {
   lap_losses: { description: 'How consistent you were, and the laps that cost the most time against your typical lap, each with what was recorded on it (collisions, penalties, passes, an invalid lap, locking).', props: { session_id: SID }, required: ['session_id'] },
   field_pace: { description: 'Race pace across the field: the typical clean lap of every car ranked, where you ranked, and who set the fastest lap.', props: { session_id: SID }, required: ['session_id'] },
   calls_review: { description: 'The calls the race engineer made, graded against the laps that followed: how many were right and wrong, and each one.', props: { session_id: SID }, required: ['session_id'] },
+  driver_profile: { description: 'How the driver compares with the field across every saved race: race pace, consistency, tyre wear, starts, passes, corner habits, wet pace, strengths and things to work on.', props: {}, required: [] },
   track_history: { description: 'Your races at the track of this session in date order: result, best lap and typical lap, and how this race compares.', props: { session_id: SID }, required: ['session_id'] },
   steering_balance: { description: 'Oversteer and understeer read from your steering lap by lap against your own usual at each corner: where you needed extra lock with less speed, or caught a slide on or off the throttle, which of those repeated, and what to try (wings, off-throttle and on-throttle diff).', props: { session_id: SID }, required: ['session_id'] },
   race_summary: { description: 'The race in a few points: result, best lap, stops, race pace, the lap that cost the most, the engineer calls and one thing to work on.', props: { session_id: SID }, required: ['session_id'] },
@@ -254,6 +255,7 @@ function createRaceTools(file) {
       return cars.size ? fieldPace([...cars.values()]) : { error: 'No laps recorded for this session' };
     },
     calls_review: ({ session_id: sid }) => callsReview(require('../data/storeAudit').auditFromStore(db, sid)),
+    driver_profile: () => require('../data/driverProfile').driverProfile(db),
     track_history: ({ session_id: sid }) => {
       const t = require('../data/trends').trends(db).tracks.find((x) => x.races.some((r) => r.sessionId === sid));
       return t ? trackHistory({ track: t.track, races: t.races, sessionId: sid }) : { error: 'Track history compares races; this session is not a race (or has no clean laps)' };

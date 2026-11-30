@@ -23,6 +23,7 @@ const CATEGORY = { PACE: 'pace', STRATEGY: 'strategy', HEALTH: 'health', FLAG: '
  *
  * @typedef {object} CallInputs what the rules leave for the headline call and the strategy numbers
  * @property {number | null} lapsToCliff
+ * @property {{ kind: string, target: string, gainS: number, reason: string } | null} cutCall
  * @property {boolean} tyresReachFlag
  * @property {number | null} fuelMarginLaps
  * @property {number | null} fuelSavePct
@@ -42,7 +43,12 @@ const CATEGORY = { PACE: 'pace', STRATEGY: 'strategy', HEALTH: 'health', FLAG: '
  * @property {number} lastEventSeq the newest event already turned into a card
  * @property {number | null} qualiBestMs the best lap last announced
  * @property {boolean} qualiSeen
+ * @property {number | null} qualiLapSaid the timed lap whose sector line was said
  * @property {number} trackLimitsSaid the player's track-limit warnings already on the radio
+ * @property {{ first: number, second: number } | null} battlePin the two cars fighting behind you, the first named by the defend call
+ * @property {{ carIndex: number, call: any } | null} cutHold a cover or undercut BOX held until you or that car pit
+ * @property {number} trackLimitsAt clock when the last track-limits card went up
+ * @property {{ id: string, at: number } | null} warningCard the game's last warning card for the player
  * @property {boolean} startSaid
  * @property {object | null} ersShown
  * @property {{ key: string | null, since: number }} ersCandidate

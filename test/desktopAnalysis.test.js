@@ -226,3 +226,86 @@ test('analysis: a race with no recorded setup shows no setup link, and a failed 
   assert.strictEqual(app.window.document.querySelectorAll('.ana__setup-link').length, 0);
   assert.deepStrictEqual(app.errors, []);
 });
+
+// Battles (docs/superpowers/plans/2026-11-29-04-battle-summary.md): what /api/debrief/battles answers, one row a fight.
+async function openBattles(t, answer) {
+  const asked = [];
+  const app = open(t, { before: (w) => {
+    w.undercut = fakeApi();
+    w.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes('/api/debrief/battles')) { asked.push(u); return { ok: true, json: async () => answer }; }
+      return { ok: true, json: async () => ({}) };
+    };
+  } });
+  await new Promise((r) => setTimeout(r, 10));
+  app.connect();
+  app.send({ ...raceSnapshots()[200], debrief: { sessions: [barcelona, spa] } });
+  const doc = app.window.document;
+  [...doc.querySelectorAll('.home__dest')].find((b) => b.textContent.startsWith('Race analysis')).click();
+  const views = () => [...doc.querySelectorAll('.ana__view')].map((b) => b.textContent);
+  return { app, doc, asked, views };
+}
+
+test('analysis: Battles lists each fight from the race store, for a race only', async (t) => {
+  const answer = { battles: [
+    { driver: 'ALONSO', carIdx: 12, side: 'both', fromLap: 3, toLap: 8, laps: 6, closestMs: 174, passesMade: 1, passesLost: 1, endedAhead: false, ended: 'pit stop' },
+    { driver: 'NORRIS', carIdx: 0, side: 'both', fromLap: 2, toLap: 4, laps: 3, closestMs: 153, passesMade: 1, passesLost: 0, endedAhead: true, ended: 'pulled away' },
+  ] };
+  const { app, doc, asked, views } = await openBattles(t, answer);
+  assert.ok(views().includes('Battles'));
+  [...doc.querySelectorAll('.ana__view')].find((b) => b.textContent === 'Battles').click();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.match(asked[0], /session=bcn1/);
+  const rows = [...doc.querySelectorAll('.btl__row')].map((r) => r.textContent);
+  assert.strictEqual(rows.length, 2);
+  assert.match(rows[0], /ALONSO.*laps 3-8.*closest 0\.2s.*passes 1 made, 1 lost.*ended at a pit stop/);
+  assert.match(rows[1], /NORRIS.*you pulled away/);
+  [...doc.querySelectorAll('.ana__session')].find((b) => /Spa/.test(b.textContent)).click();
+  assert.ok(!views().includes('Battles'), 'not for a qualifying');
+  assert.deepStrictEqual(app.errors, []);
+});
+
+test('analysis: Battles says so when nobody was close for two laps', async (t) => {
+  const { doc } = await openBattles(t, { battles: [] });
+  [...doc.querySelectorAll('.ana__view')].find((b) => b.textContent === 'Battles').click();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.match(doc.querySelector('.btl').textContent, /No battles - nobody within a second of you for two laps/);
+});
+
+// Review (docs/superpowers/plans/2026-11-29-06-after-the-race.md): the plan against your stops, the radio, homework.
+test('analysis: Review comes first for a race - the plan and the verdict, the stops, the radio, and what to work on', async (t) => {
+  const answer = {
+    plan: { plan: { text: '1 stop: Soft 11 laps, Medium 14 - box end of lap 11', boxLaps: [11], compounds: [16, 17], chosen: false }, stops: [{ lap: 9, from: 16, to: 18, positionBefore: 7, positionAfter: 4, called: 'none' }], undercuts: [{ lap: 9, target: 'ALONSO' }], verdict: 'You boxed on lap 9, two laps before the plan, and gained 3 places once the cars around you had stopped' },
+    radio: { cards: 277, heard: 30, heardAll: 110, perLap: [], busiestLap: { lap: 12, heard: 4 }, churn: [{ topic: 'under-attack', rewrites: 76 }, { topic: 'ers', rewrites: 43 }], quietLaps: 10 },
+    homework: ['S2: 0.4s a lap off your best S2'],
+  };
+  const asked = [];
+  const app = open(t, { before: (w) => {
+    w.undercut = fakeApi();
+    w.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes('/api/debrief/review')) { asked.push(u); return { ok: true, json: async () => answer }; }
+      return { ok: true, json: async () => ({}) };
+    };
+  } });
+  await new Promise((r) => setTimeout(r, 10));
+  app.connect();
+  app.send({ ...raceSnapshots()[200], debrief: { sessions: [barcelona, spa] } });
+  const doc = app.window.document;
+  [...doc.querySelectorAll('.home__dest')].find((b) => b.textContent.startsWith('Race analysis')).click();
+  const views = [...doc.querySelectorAll('.ana__view')].map((b) => b.textContent);
+  assert.strictEqual(views[0], 'Review', views.join(', '));
+  [...doc.querySelectorAll('.ana__view')].find((b) => b.textContent === 'Review').click();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.match(asked[0], /session=bcn1/);
+  const x = doc.querySelector('.rvw').textContent;
+  assert.match(x, /Plan1 stop: Soft 11 laps, Medium 14 - box end of lap 11/);
+  assert.match(x, /You boxed on lap 9, two laps before the plan, and gained 3 places/);
+  assert.match(x, /Lap 9: Soft → Hard, P7 → P4, no call/);
+  assert.match(x, /Undercut on ALONSO/);
+  assert.match(x, /277 cards, 30 key calls heard \(110 with every call\), busiest lap 12 \(4\)/);
+  assert.match(x, /Rewritten most: under-attack 76, ers 43/);
+  assert.match(x, /S2: 0\.4s a lap off your best S2/);
+  assert.deepStrictEqual(app.errors, []);
+});

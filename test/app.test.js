@@ -211,3 +211,26 @@ test('app: with no telemetry, the banner names the port the bridge listens on, n
   app.send({ source: 'live', capturing: false, connected: false });
   assert.match(app.$('status-banner').textContent, /port 20777/, 'an older bridge: the game\'s default');
 });
+
+test('voice: a defend call going advisory -> info -> advisory is said once, not each time it rises (Interlagos laps 3-6: ~15 times)', async (t) => {
+  const said = [];
+  const before = (w) => {
+    w.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+    w.speechSynthesis = { speaking: false, paused: false, speak(u) { said.push(u.text); setTimeout(() => u.onend && u.onend(), 0); }, cancel() {}, pause() {}, resume() {}, getVoices: () => [] };
+  };
+  const app = open(t, { before });
+  app.connect();
+  const first = raceSnapshots().find((s) => s.player);
+  const base = (first.insights || []).filter((i) => i.id !== 'under-attack');
+  app.send({ ...first, insights: base });
+  app.$('voice').click();
+  await new Promise((r) => setTimeout(r, 20));
+  said.length = 0;
+  const defend = (severity, message) => ({ id: 'under-attack', severity, category: 'pace', message, createdAtMs: 1, textAtMs: 1 });
+  for (const [sev, msg] of [['advisory', 'Defend from NORRIS - right behind you'], ['info', 'Defend from NORRIS - 0.6s behind'], ['advisory', 'Defend from NORRIS - right behind you'], ['info', 'Defend from NORRIS - 0.5s behind'], ['advisory', 'Defend from NORRIS - right behind you, pass likely']]) {
+    app.send({ ...first, insights: [...base, defend(sev, msg)] });
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  assert.deepStrictEqual(said.filter((x) => /Defend/.test(x)).length, 1, JSON.stringify(said));
+  assert.deepStrictEqual(app.errors, []);
+});

@@ -651,6 +651,7 @@
       const live = dest('Live dashboard', () => go('drive'));
       const analysis = dest('Race analysis', () => go('analysis'));
       const setupsDest = dest('Setups', () => go('setups'));
+      const profile = dest('Driver profile', () => go('profile'));
       const ask = dest('Ask the race', () => go('askrace'));
       const storage = dest('Storage', () => go('library'));
       const connect = dest('Connect and record', () => go('connect'));
@@ -667,7 +668,7 @@
       el.replaceChildren(h('div', { class: 'home' },
         ...photos,
         h('div', { class: 'home__top' }, h('div', {}, h('p', { class: 'home__status' }, dot, line), error), h('div', { class: 'home__actions' }, demo, back, settings)),
-        h('nav', { class: 'home__nav', 'aria-label': 'Parts of the app' }, live.node, analysis.node, setupsDest.node, ask.node, storage.node, connect.node),
+        h('nav', { class: 'home__nav', 'aria-label': 'Parts of the app' }, live.node, analysis.node, profile.node, setupsDest.node, ask.node, storage.node, connect.node),
         h('h1', { class: 'home__mark' }, 'Undercut'),
         credit));
 
@@ -725,6 +726,7 @@
         setText(live.state, on ? [where, call && call.action].filter(Boolean).join(' · ') || 'On track' : replaying ? 'Replay running' : 'Turn on UDP telemetry in the game');
         setText(analysis.state, latest ? [[latest.track, latest.sessionName].filter(Boolean).join(' '), latest.finish ? `P${latest.finish}` : null].filter(Boolean).join(' · ') : 'No sessions yet');
         setText(setupsDest.state, setupsLine);
+        setText(profile.state, 'You against the field, every race');
         setText(ask.state, on ? 'After the session' : 'A local model, on this PC');
         // The snapshot carries the newest 10; the rest are on disk (counted once, on opening Home).
         const nSessions = sessions.filter((d) => !d.live).length + olderCount;
@@ -783,6 +785,7 @@
       { id: 'connect', group: 'place', label: 'Connect', layout: 'single', widgets: ['connect'] },
       { id: 'library', group: 'place', label: 'Storage', layout: 'single', widgets: ['library'] },
       { id: 'setups', group: 'place', label: 'Setups', layout: 'single', widgets: ['setups'] },
+      { id: 'profile', group: 'place', label: 'Driver profile', layout: 'single', widgets: ['profile'] },
       { id: 'askrace', group: 'place', label: 'Ask the race', layout: 'single', widgets: ['askrace'] },
     ],
   };

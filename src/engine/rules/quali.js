@@ -3,6 +3,9 @@ const { standing } = require('../calls');
 
 /** @typedef {import('./cards').RuleContext} RuleContext */
 
+const LOST_SECTOR_MS = 100; // a sector this far off your best is worth a word
+const lapTime = (ms) => `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(3).padStart(6, '0')}`;
+
 // --- Qualifying / practice: traffic on the road, a new best ---
 /** @param {RuleContext} ctx */
 function quali({ q, mem, settled, upsert, expire, clock }) {
@@ -30,6 +33,15 @@ function quali({ q, mem, settled, upsert, expire, clock }) {
       message: `Best lap ${m}:${((q.bestMs % 60000) / 1000).toFixed(3).padStart(6, '0')} - ${standing(q)}`,
       expiresAtMs: clock() + 10000,
     });
+  }
+  // After a timed lap that is not a new best: the sector it lost most in and your ideal lap, once a lap.
+  const last = q && q.sectors && q.sectors.last;
+  if (last && mem.qualiLapSaid !== last.lapNum) {
+    const lost = last.deltasMs[last.worst - 1];
+    if (mem.qualiSeen && last.lapMs > q.bestMs && lost >= LOST_SECTOR_MS) {
+      upsert('quali-lap', { severity: SEVERITY.INFO, category: CATEGORY.PACE, message: `${lapTime(last.lapMs)} - S${last.worst} ${(lost / 1000).toFixed(2)} off your best, ideal lap ${lapTime(q.sectors.idealMs)}`, expiresAtMs: clock() + 10000 });
+    }
+    mem.qualiLapSaid = last.lapNum;
   }
   if (q) {
     mem.qualiSeen = true;

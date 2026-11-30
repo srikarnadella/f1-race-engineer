@@ -94,11 +94,14 @@
     { id: 'qlap', group: 'live', label: 'Lap', layout: 'big-3', widgets: ['qlap', 'laptime', 'qplan', 'radio'] },
     { id: 'qorder', group: 'live', label: 'Order', layout: 'big-3', widgets: ['qorder', 'laptime', 'radio', 'qplan'] },
     { id: 'qplan', group: 'live', label: 'Plan', layout: 'wide-side-3', widgets: ['qplan', 'radio', 'weather', 'adjust', 'qorder'] },
+    { id: 'qmap', group: 'live', label: 'Map', layout: 'wide-side-3', widgets: ['map', 'qlap', 'radio', 'qorder', 'laptime'] },
   ];
   const ALL_PRESETS = [...PRESETS, ...QUALI_PRESETS];
   // The Setup screen: your car's setup against the sheet's for the track. It comes up by itself in the garage (maybeSetup).
   const GARAGE_PRESETS = [{ id: 'setup', group: 'garage', label: 'Setup', layout: 'single', widgets: ['setup'] }, { id: 'brief', group: 'garage', label: 'Briefing', layout: 'single', widgets: ['brief'] },
     { id: 'tyres', group: 'garage', label: 'Tyres', layout: 'single', widgets: ['tyresets'] },
+    // Before a race, while the race plan exists: try your own plan against it.
+    { id: 'plan', group: 'garage', label: 'Race plan', layout: 'single', widgets: ['sandbox'] },
     // On a phone or tablet the setups library is a screen here; in the app it is a place of its own (Home).
     ...(window.RaceDesktop && window.RaceDesktop.placeFrame ? [] : [{ id: 'setups', group: 'garage', label: 'Setups', layout: 'single', widgets: ['setups'] }])];
   let qualiMode = false;
@@ -142,9 +145,9 @@
   const standalone = (id) => ['home', 'place'].includes((screens().find((s) => s.id === id) || {}).group);
   // Setup is listed only in the garage of a session where the car can be changed, Briefing in any garage, and the Debrief only
   // once the session is over (the recorded demo lists them always). The screen you are on keeps its tab, so it never vanishes under you.
-  const gate = { setup: false, brief: false, over: false };
+  const gate = { setup: false, brief: false, over: false, plan: false };
   const listed = (s) => RECORDED || s.id === currentId
-    || (s.id === 'setup' ? gate.setup : s.id === 'brief' || s.id === 'tyres' || (s.id === 'setups' && s.group === 'garage') ? gate.brief : s.id === 'debrief' ? gate.over : true);
+    || (s.id === 'setup' ? gate.setup : s.id === 'plan' ? gate.plan : s.id === 'brief' || s.id === 'tyres' || (s.id === 'setups' && s.group === 'garage') ? gate.brief : s.id === 'debrief' ? gate.over : true);
   const listedScreens = () => screens().filter(listed);
   // Number keys skip Home, so Drive is 1 in the app as in a browser.
   const numbered = () => listedScreens().filter((s) => !standalone(s.id));
@@ -477,8 +480,8 @@
   function updateTabGate(s) {
     const su = s.setup;
     const garage = !!(s.connected && su && su.inGarage);
-    const next = { setup: garage && !!su.editable, brief: garage, over: !!(s.focus && s.focus.reason === 'Session over') };
-    if (next.setup === gate.setup && next.brief === gate.brief && next.over === gate.over) return;
+    const next = { setup: garage && !!su.editable, brief: garage, over: !!(s.focus && s.focus.reason === 'Session over'), plan: !!(s.connected && s.analysis && s.analysis.racePlan && s.analysis.racePlan.inputs) };
+    if (next.setup === gate.setup && next.brief === gate.brief && next.over === gate.over && next.plan === gate.plan) return;
     Object.assign(gate, next);
     renderTabs();
   }
@@ -682,6 +685,7 @@
   function send(msg) {
     if (activeSocket && activeSocket.readyState === WebSocket.OPEN) activeSocket.send(JSON.stringify(msg));
   }
+  window.RaceWidgets.sendToBridge = send; // widgets that talk back (the Race plan tab's "Use my plan")
   function hideMarkSheet() {
     clearTimeout(markSheetTimer);
     $('mark-sheet').hidden = true;

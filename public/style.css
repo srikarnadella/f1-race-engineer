@@ -1735,3 +1735,63 @@ kbd { justify-self: start; padding: 2px 8px; border-radius: 4px; background: #26
 .lvl__seg { stroke: #55585e; stroke-width: 2.4; stroke-linecap: round; fill: none; }
 .lvl__seg.is-lost { stroke: var(--act); stroke-width: 3.2; }
 .lvl__seg.is-gained { stroke: var(--good); stroke-width: 3.2; }
+
+/* Driver profile (public/profile.js): figures in tiles, then strengths and things to work on side by side. */
+.prf { display: flex; flex-direction: column; gap: 36px; }
+.prf h3 { margin: 0 0 8px; font-size: 1.2rem; font-weight: 750; color: var(--muted); }
+.prf__tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.prf__tile { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 4px; background: var(--panel-2); min-width: 0; }
+.prf__tile-label { font-size: 0.95rem; font-weight: 650; color: var(--muted); }
+.prf__tile b { font-size: 1.45rem; font-weight: 750; line-height: 1.2; }
+.prf__tile-note { font-size: 0.85rem; color: var(--muted); }
+.prf__tile.is-good b { color: var(--good); }
+.prf__tile.is-act b { color: var(--act); }
+.prf__lines { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; }
+.prf__list ul { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 8px; font-size: 1.05rem; line-height: 1.45; }
+.prf__strengths li::marker { color: var(--good); }
+.prf__workon li::marker { color: var(--act); }
+
+/* Strategy sandbox (widgets-strategy.js W.sandbox): the garage before a race. */
+.sbx__head { margin: 0 0 6px; color: var(--muted); }
+.sbx__engineer { margin: 0 0 18px; font-size: 1.15rem; font-weight: 700; }
+.sbx__title { margin: 0 0 8px; font-size: 1.05rem; font-weight: 750; color: var(--muted); }
+.sbx__editor { display: flex; flex-direction: column; gap: 6px; }
+.sbx__stint { display: flex; align-items: center; gap: 8px; }
+.sbx__tyre, .sbx__laps { font: inherit; padding: 6px 8px; border-radius: 4px; border: 0; background: var(--panel-2); color: inherit; }
+.sbx__laps { width: 5.5ch; }
+.sbx__add, .sbx__drop { font: inherit; padding: 6px 10px; border-radius: 4px; border: 0; background: var(--panel-2); color: inherit; cursor: pointer; }
+.sbx__add { margin-top: 8px; }
+.sbx__delta { margin: 14px 0 2px; font-size: 1.4rem; font-weight: 750; }
+.sbx__delta.is-worse { color: var(--watch); }
+.sbx__warnings { margin: 6px 0 0; padding-left: 1.1em; color: var(--watch); }
+.sbx__chart svg { width: 100%; height: auto; margin-top: 16px; }
+.sbx__line { fill: none; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.sbx__line--engineer { stroke: var(--muted); }
+.sbx__line--yours { stroke: var(--info); }
+.sbx__note, .sbx__legend { font-size: 0.85rem; margin: 6px 0 0; }
+.sbx__use { font: inherit; font-weight: 700; margin-top: 14px; padding: 8px 14px; border-radius: 4px; border: 0; background: var(--info); color: #000; cursor: pointer; }
+.sbx__chosen { margin: 8px 0 0; color: var(--good); font-weight: 650; }
+
+/* Race analysis, Battles (analysis.js battlesView): one row a fight, the bar as long as the fight. */
+.btl { display: flex; flex-direction: column; gap: 10px; max-width: 900px; }
+.btl__row { position: relative; display: block; padding: 12px 14px 16px; border-radius: 4px; background: var(--panel-2); font-size: 1.05rem; }
+.btl__name { font-weight: 750; }
+.btl__bar { position: absolute; left: 0; bottom: 0; height: 4px; border-radius: 0 2px 2px 0; background: var(--info); }
+
+/* Track map in qualifying: the "vs driver" pick sits with the mode buttons. */
+.w-map__driver { font: inherit; padding: 4px 8px; border-radius: 4px; border: 0; background: var(--panel-2); color: inherit; }
+.w-map__driver.is-active { outline: 2px solid var(--info); }
+
+/* Briefing: what the last race here left to work on. */
+.w-brief__last { margin-top: 16px; }
+.w-brief__last h3 { margin: 0 0 6px; font-size: 1.05rem; font-weight: 750; color: var(--muted); }
+.w-brief__last ul { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 6px; font-size: 1.05rem; }
+.w-brief__last li::marker { color: var(--act); }
+
+/* Race analysis, Review (analysis.js reviewView): the verdict large, then plan, stops, radio, homework. */
+.rvw { display: flex; flex-direction: column; gap: 22px; max-width: 900px; }
+.rvw__verdict { margin: 0; font-size: 1.5rem; font-weight: 750; line-height: 1.3; }
+.rvw__row { display: grid; grid-template-columns: 11rem 1fr; gap: 16px; align-items: baseline; }
+.rvw__row h3 { margin: 0; font-size: 1.05rem; font-weight: 750; color: var(--muted); }
+.rvw__row p { margin: 0 0 4px; }
+.rvw__row ul { margin: 0; padding-left: 1.1em; }

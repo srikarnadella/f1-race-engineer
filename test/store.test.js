@@ -224,3 +224,36 @@ test('store: each lap you complete is written as it lands, so a crash mid-race k
   rec.flush();
   assert.strictEqual(written[2].traces.length, 1);
 });
+
+test('store: a qualifying call keeps its last reading, not the one at the lap start (Madrid: "On for P17 - 0.001 up on your best")', () => {
+  const { createSessionRecorder } = require('../src/data/sessionRecorder');
+  const written = [];
+  const lapHistory = [1, 2].map((n) => ({ lapNum: n, lapMs: 90000, pit: false, neutralised: false, compound: 17, tyreAge: n }));
+  const rec = createSessionRecorder(fakeField({ lap: 3, t: 400 }, lapHistory, []), { write: (s) => written.push(s), debrief: null });
+  rec.sync({ strategy: { call: { action: 'PUSH', reason: 'On for P17 - 0.001 up on your best' } }, insights: [] });
+  rec.sync({ strategy: { call: { action: 'PUSH', reason: 'On for P12 - 0.412 up on your best' } }, insights: [] });
+  // A race call keeps the reason it was made for.
+  rec.sync({ strategy: { call: { action: 'BOX', kind: 'tyres', reason: 'Box - tyres at 70%' } }, insights: [] });
+  rec.sync({ strategy: { call: { action: 'BOX', kind: 'tyres', reason: 'Box - tyres at 72%' } }, insights: [] });
+  rec.flush();
+  assert.deepStrictEqual(written[0].calls.map((c) => c.reason), ['On for P12 - 0.412 up on your best', 'Box - tyres at 70%']);
+});
+
+test('store: your typical race lap at a track is the median of your clean dry race laps in your last three races there', () => {
+  const s = require('../src/data/store').openStore(':memory:');
+  const cap = s.db.prepare("INSERT INTO capture (name) VALUES ('live') RETURNING capture_id").get().capture_id;
+  const race = (uid, at, laps, { track = 17, isRace = 1 } = {}) => {
+    const sid = s.db.prepare(`INSERT INTO session (session_uid, capture_id, track_id, track, session_type, session_name, is_race, total_laps, player_car_idx, started_at_ms, ended_at_ms, official)
+      VALUES (?, ?, ?, 'Interlagos', 15, 'Race', ?, 10, 0, ?, ?, 1)`).run(uid, cap, track, isRace, at, at).lastInsertRowid;
+    s.db.prepare("INSERT INTO car (session_id, car_idx, driver, is_player) VALUES (?, 0, 'YOU', 1)").run(sid);
+    laps.forEach((l, i) => s.db.prepare('INSERT INTO lap (session_id, car_idx, lap_num, lap_ms, valid, pit, neutralised, compound) VALUES (?, 0, ?, ?, 1, ?, 0, ?)').run(sid, i + 1, l.ms, l.pit ? 1 : 0, l.c ?? 17));
+  };
+  const clean = (ms) => [{ ms: 200000 }, { ms }, { ms }, { ms: 200000, pit: true }, { ms }];
+  race('a', 1, clean(80000)); // the oldest: past the last three
+  race('b', 2, clean(72000));
+  race('c', 3, clean(73000));
+  race('d', 4, [...clean(74000), { ms: 99000, c: 7 }]); // a wet lap is not dry pace
+  race('e', 5, clean(60000), { isRace: 0 }); // qualifying is not race pace
+  assert.strictEqual(s.typicalRaceLapMs(17), 73000);
+  assert.strictEqual(s.typicalRaceLapMs(3), null);
+});

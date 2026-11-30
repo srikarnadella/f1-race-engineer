@@ -174,3 +174,17 @@ test('calls: every race call in the synthetic race has a kind the audit grades o
   for (const c of audit.calls) assert.notStrictEqual(c.why, 'No test for this call yet', `${c.action} ${c.kind} on lap ${c.lapNum}`);
   assert.ok(audit.summary.right + audit.summary.wrong >= 1, JSON.stringify(audit.summary));
 });
+
+test('laps: a pit lap, where the game sends no gap to the leader, gets it from the lap times (every stop lap was blank in race.db)', () => {
+  const fm = fakeField();
+  const rec = createLapRecorder(fm, { raceId: 'r1' });
+  fm.complete(0, 1, 90000);
+  fm.complete(1, 1, 91500);
+  rec.sync();
+  fm.cars[1].lapData.deltaToRaceLeaderInMS = 0; // in the pit lane at the line
+  fm.complete(0, 2, 90000);
+  fm.complete(1, 2, 110000, { pit: true });
+  rec.sync();
+  const gaps = rec.rows().filter((r) => r.carIndex === 1).map((r) => r.gapToLeaderMs);
+  assert.deepStrictEqual(gaps, [1500, 21500]);
+});

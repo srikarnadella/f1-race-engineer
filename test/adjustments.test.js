@@ -161,10 +161,19 @@ test('ERS: no "harvest this lap" while Overtake mode is ready - the battle card 
 });
 
 test('ERS: a battery that runs out this lap, in words', () => {
-  const history = [{ lapNum: 10, energyJ: 2.0e6 }, { lapNum: 11, energyJ: 1.0e6 }]; // -25%/lap
+  // -25%/lap; laps of battery are counted from the line figure (20% here, then 50%).
   // "empty in ~0 laps - None for a sector to save it" in the Silverstone sprint.
-  assert.strictEqual(ers({ player: player(20, { mode: 1, history }), lapsLeft: 5 }).radio, 'Battery dropping 25% a lap, empty this lap - ERS to None for a sector to save it');
-  assert.strictEqual(ers({ player: player(60, { mode: 2, history }), lapsLeft: 5 }).radio, 'Battery dropping 25% a lap, empty in ~2 laps - ERS to Medium to save it');
+  const low = [{ lapNum: 10, energyJ: 1.8e6 }, { lapNum: 11, energyJ: 0.8e6 }];
+  const half = [{ lapNum: 10, energyJ: 3.0e6 }, { lapNum: 11, energyJ: 2.0e6 }];
+  assert.strictEqual(ers({ player: player(20, { mode: 1, history: low }), lapsLeft: 5 }).radio, 'Battery dropping 25% a lap, empty this lap - ERS to None for a sector to save it');
+  assert.strictEqual(ers({ player: player(60, { mode: 2, history: half }), lapsLeft: 5 }).radio, 'Battery dropping 25% a lap, empty in ~2 laps - ERS to Medium to save it');
+});
+
+test('ERS: laps of battery hold still inside a lap - the live store swings (Interlagos lap 3: ~4 -> 3 -> 2 -> 4 -> 1 in 25 s)', () => {
+  const history = [{ lapNum: 2, energyJ: 2.44e6 }, { lapNum: 3, energyJ: 2.0e6 }]; // -11%/lap, 50% at the line
+  const said = [60, 35, 20, 45, 12].map((live) => ers({ player: player(live, { history }), lapsLeft: 20 }).radio);
+  assert.deepStrictEqual(new Set(said).size, 1, said.join(' | '));
+  assert.match(said[0], /empty in ~4 laps/);
 });
 
 test('ERS: no drain trend across a pit lap - the store charges in the pit lane (Silverstone, "dropping 41% a lap" after the stop)', () => {

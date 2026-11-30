@@ -63,7 +63,26 @@ function createLapRecorder(fieldModel, { raceId }) {
     }
   }
 
-  const rows = () => [...byCar.keys()].sort((a, b) => a - b).flatMap((c) => [...byCar.get(c).values()].sort((a, b) => a.lapNum - b.lapNum));
+  // The game sends no gap (0) for a car in the pit lane at the line: fill it from the race time, the sum of the
+  // laps, against the car that led that lap. Only when both cars have every lap from 1 (else the sum is wrong).
+  function raceTimes(laps) {
+    const out = new Map();
+    let sum = 0;
+    for (let n = 1; laps.has(n); n++) out.set(n, (sum += laps.get(n).lapMs));
+    return out;
+  }
+  function rows() {
+    const all = [...byCar.keys()].sort((a, b) => a - b).flatMap((c) => [...byCar.get(c).values()].sort((a, b) => a.lapNum - b.lapNum));
+    const times = new Map([...byCar].map(([c, laps]) => [c, raceTimes(laps)]));
+    for (const r of all) {
+      if (r.gapToLeaderMs != null) continue;
+      const leader = all.find((x) => x.lapNum === r.lapNum && x.position === 1);
+      const mine = times.get(r.carIndex).get(r.lapNum);
+      const theirs = leader && times.get(leader.carIndex).get(r.lapNum);
+      if (mine != null && theirs != null && mine > theirs) r.gapToLeaderMs = mine - theirs;
+    }
+    return all;
+  }
   return { sync, rows };
 }
 

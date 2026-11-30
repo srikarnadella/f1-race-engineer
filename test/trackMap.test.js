@@ -146,5 +146,5 @@ test('pipeline: driving a clean lap round a circle (Session, Lap Data, Telemetry
   assert.strictEqual(withOutline.outline.length, 240);
   assert.strictEqual(withOutline.cars.length, 1);
   assert.strictEqual(withOutline.cars[0].you, true);
-  assert.deepStrictEqual(withOutline.loss, { laps: null, ahead: null }, 'the loss rides with the outline; one lap is nothing to compare');
+  assert.deepStrictEqual(withOutline.loss, { laps: null, ahead: null, best: null, driver: null }, 'the loss rides with the outline; one lap is nothing to compare');
 });

@@ -41,7 +41,7 @@ function qualiCall(q) {
 
 // The headline call for the strategy tier, derived from the same numbers
 // the insight rules use so the call and the radio messages never disagree.
-function raceCall({ finished = null, position = null, lapsLeft, lapsToCliff, fuelMarginLaps, fuelSavePct, inPits, neutralised, cheapStop, undercutOn, weatherBox, rainSoonLaps, rainInLaps, pitWindow, damageBox, penaltyBox }) {
+function raceCall({ finished = null, position = null, lapsLeft, lapsToCliff, fuelMarginLaps, fuelSavePct, inPits, neutralised, cheapStop, undercutOn, weatherBox, rainSoonLaps, rainInLaps, pitWindow, cutCall = null, damageBox, penaltyBox }) {
   if (finished) return { action: 'HOLD', kind: 'finished', reason: finished === 3 ? `Chequered flag - P${position}` : 'Out of the race' };
   if (inPits) return { action: 'PIT', kind: 'pit', reason: 'In the pit lane' };
   // Not served in time = disqualified. Not servable under a safety car or red flag.
@@ -58,6 +58,8 @@ function raceCall({ finished = null, position = null, lapsLeft, lapsToCliff, fue
       : { action: 'BOX', kind: 'cliff', reason: 'Tyres at the cliff - box this lap' };
   }
   if (pitWindow) return { action: 'BOX', kind: 'window', reason: pitWindow };
+  // A tactical call (analysis/cutCall.js): below anything the car or the race forces.
+  if (cutCall && !neutralised) return cutCall.kind === 'overcut' ? { action: 'PUSH', kind: 'overcut', reason: cutCall.reason } : { action: 'BOX', kind: cutCall.kind === 'cover' ? 'cover' : 'undercut-box', reason: cutCall.reason };
   // No racing under yellow, so "push" would be wrong whatever the tyres say.
   if (neutralised === 'Red flag') return { action: 'HOLD', kind: 'red-flag', reason: 'Red flag - race stopped' };
   if (neutralised) return { action: 'HOLD', kind: 'neutralised', reason: `${neutralised} - hold position, keep the delta positive` };

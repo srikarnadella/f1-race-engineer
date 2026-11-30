@@ -8,7 +8,7 @@ const { syntheticPackets, replay } = require('./synthetic');
 // the page as a driver uses it - the link, the screens, the keys, auto-switch.
 const PUBLIC = path.join(__dirname, '..', '..', 'public');
 const { WIDGET_FILES } = require('./widgetScripts');
-const SCRIPTS = ['spread.js', ...WIDGET_FILES, 'debrief.js', 'desktop.js', 'share.js', 'analysis.js', 'setups.js', 'askrace.js', 'ask.js', 'voice.js', 'app.js'].map((f) => new vm.Script(fs.readFileSync(path.join(PUBLIC, f), 'utf8'), { filename: path.join(PUBLIC, f) }));
+const SCRIPTS = ['spread.js', ...WIDGET_FILES, 'debrief.js', 'desktop.js', 'share.js', 'analysis.js', 'setups.js', 'profile.js', 'askrace.js', 'ask.js', 'voice.js', 'app.js'].map((f) => new vm.Script(fs.readFileSync(path.join(PUBLIC, f), 'utf8'), { filename: path.join(PUBLIC, f) }));
 const HTML = fs.readFileSync(path.join(PUBLIC, 'index.html'), 'utf8').replace(/<script[^>]*src=[^>]*><\/script>/g, '');
 
 let snapshots = null;

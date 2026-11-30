@@ -220,3 +220,22 @@ test('debrief: removing a session drops it from the list and from disk, and name
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('debrief: leaving a qualifying before its time is up is recorded with the lap and the time left; a race or a session run out is not', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'debrief-'));
+  try {
+    const f = fakeField({ classified: false, sessionType: 8 });
+    f.getSession = () => ({ sessionType: 8, trackId: 13, totalLaps: 3, trackLength: 5800, sessionTimeLeft: 552 });
+    f.getCar(0).lapData.resultStatus = 7; // retired: the driver left the session
+    const d = createDebrief(f, { dir });
+    d.tick();
+    assert.deepStrictEqual(d.view().sessions[0].leftEarly, { lap: 3, timeLeftS: 552 });
+    const r = fakeField({ classified: false });
+    r.getCar(0).lapData.resultStatus = 7;
+    const dr = createDebrief(r, { dir: fs.mkdtempSync(path.join(os.tmpdir(), 'debrief-')) });
+    dr.tick();
+    assert.strictEqual(dr.view().sessions[0].leftEarly, null, 'a race has its own result for that');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

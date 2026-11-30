@@ -69,8 +69,48 @@ function closingAhead({ player, analysis, racing, greenRacing, pastLap1, onTrack
 // The battle call's DEFEND speaks on this same card (battleCall), so the
 // driver hears one defend call, not two that take turns - 45 of 55 key
 // calls in a real race were the pair. While it holds the card, it owns it.
+// --- Two cars fighting just behind or just ahead: one calm line ---
+// Interlagos lap 3: NORRIS and HULKENBERG swapped places behind three times in 5 s and the defend call swapped names with
+// them. While they fight, the line says so once, and the defend call keeps the name it had when the fight began.
+const NEAR_BEHIND_MS = 1500;
+const NEAR_AHEAD_MS = 2000;
+const PAIR_MS = 600; // two cars this close are fighting
+const PAIR_SPLIT_MS = 1000; // and apart again past this
 /** @param {RuleContext} ctx */
-function underAttack({ racing, greenRacing, pastLap1, gapBehindNow, battleDefending, analysis, behind, upsert, expire, clock }) {
+function battleNearby({ racing, greenRacing, pastLap1, ordered, player, onTrack, nameOf, mem, settled, upsert, expire, clock }) {
+  const at = (pos) => ordered.find((c) => c.lapData && c.lapData.carPosition === pos);
+  const me = player.lapData.carPosition;
+  const b1 = at(me + 1);
+  const b2 = at(me + 2);
+  const a1 = at(me - 1);
+  const a2 = at(me - 2);
+  const ok = racing && greenRacing && pastLap1;
+  const pin = mem.battlePin;
+  // The pair behind, while it holds together (the pin survives their swaps).
+  if (pin && !(ok && [b1, b2].every((c) => c && onTrack(c) && (c.carIndex === pin.first || c.carIndex === pin.second)) && b2.lapData.deltaToCarInFrontInMS <= PAIR_SPLIT_MS)) mem.battlePin = null;
+  const behindPair = ok && b1 && b2 && onTrack(b1) && onTrack(b2) && b1.lapData.deltaToCarInFrontInMS > 0 && b1.lapData.deltaToCarInFrontInMS <= NEAR_BEHIND_MS
+    && b2.lapData.deltaToCarInFrontInMS > 0 && b2.lapData.deltaToCarInFrontInMS <= PAIR_MS;
+  const key = (x, y) => [x.carIndex, y.carIndex].sort((m, n) => m - n).join('-');
+  if (behindPair || (mem.battlePin && ok)) {
+    if (behindPair && !mem.battlePin && settled('battle-near', `behind:${key(b1, b2)}`)) mem.battlePin = { first: b1.carIndex, second: b2.carIndex };
+    const p = mem.battlePin;
+    if (p) {
+      const name = (idx) => nameOf(ordered.find((c) => c.carIndex === idx));
+      upsert('battle-near', { severity: SEVERITY.INFO, category: CATEGORY.PACE, message: `${name(p.first)} and ${name(p.second)} fighting behind you - they're costing each other time`, expiresAtMs: clock() + 8000 });
+    }
+    return;
+  }
+  const aheadPair = ok && a1 && a2 && onTrack(a1) && onTrack(a2) && player.lapData.deltaToCarInFrontInMS > 0 && player.lapData.deltaToCarInFrontInMS <= NEAR_AHEAD_MS
+    && a1.lapData.deltaToCarInFrontInMS > 0 && a1.lapData.deltaToCarInFrontInMS <= PAIR_MS;
+  if (aheadPair && settled('battle-near', `ahead:${key(a1, a2)}`)) {
+    upsert('battle-near', { severity: SEVERITY.INFO, category: CATEGORY.PACE, message: `${nameOf(a2)} and ${nameOf(a1)} fighting ahead - you're ${(player.lapData.deltaToCarInFrontInMS / 1000).toFixed(1)}s back`, expiresAtMs: clock() + 8000 });
+  } else if (!aheadPair) {
+    expire('battle-near');
+  }
+}
+
+/** @param {RuleContext} ctx */
+function underAttack({ racing, greenRacing, pastLap1, gapBehindNow, battleDefending, prevDefend, analysis, behind, ordered, mem, upsert, expire, clock }) {
   if (!(racing && greenRacing && pastLap1)) expire('under-attack');
   if (!(racing && greenRacing && pastLap1 && gapBehindNow > 0 && !battleDefending)) return;
   if (gapBehindNow < 1000) {
@@ -80,14 +120,21 @@ function underAttack({ racing, greenRacing, pastLap1, gapBehindNow, battleDefend
     const likely = threat && threat.level === 'high';
     const fc = analysis && analysis.battle && analysis.battle.defendForecast;
     const watch = fc && fc.where ? ` - watch into corner ${fc.where.corner}` : '';
+    // Hysteresis: once "right behind you", it stays so until 0.7s - a gap hovering at 0.5s flipped it every few seconds.
+    // Two cars fighting behind: the name the call had when the fight began (battleNearby's pin), not whoever leads it now.
+    const pinned = mem.battlePin ? ordered.find((c) => c.carIndex === mem.battlePin.first) : null;
+    const named = pinned || behind;
+    const who = named.participant && named.participant.name ? named.participant.name : `P${named.lapData.carPosition}`;
+    const wasClose = prevDefend && !prevDefend.battle && prevDefend.message.startsWith(`Defend from ${who} - right behind you`);
+    const close = gapBehindNow < (wasClose ? 700 : 500);
     upsert('under-attack', {
-      severity: gapBehindNow < 500 || likely ? SEVERITY.ADVISORY : SEVERITY.INFO,
+      severity: close || likely ? SEVERITY.ADVISORY : SEVERITY.INFO,
       category: CATEGORY.PACE,
       // Named, and "right behind" inside half a second: the exact gap
       // changed the text 250 times in one real race without telling the
       // driver anything new (the Battle card has the number).
       // Worded as the battle call's DEFEND, which writes this same card: two wordings took turns on it in a real sprint.
-      message: `Defend from ${behind.participant && behind.participant.name ? behind.participant.name : `P${behind.lapData.carPosition}`} - ${gapBehindNow < 500 ? 'right behind you' : `${(gapBehindNow / 1000).toFixed(1)}s behind`}${likely ? ', pass likely' : ''}${watch}`,
+      message: `Defend from ${who} - ${close ? 'right behind you' : `${(gapBehindNow / 1000).toFixed(1)}s behind`}${likely ? ', pass likely' : ''}${watch}`,
       expiresAtMs: clock() + 8000,
     });
   } else {
@@ -166,4 +213,4 @@ function overtakeReady({ racing, greenRacing, analysis, onTrack, ahead, player, 
   }
 }
 
-module.exports = { closingAhead, underAttack, battleCall, attackForecast, overtakeReady };
+module.exports = { closingAhead, battleNearby, underAttack, battleCall, attackForecast, overtakeReady };

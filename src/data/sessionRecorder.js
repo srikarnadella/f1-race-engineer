@@ -96,6 +96,9 @@ function createSessionRecorder(fieldModel, { write, debrief = null }) {
     const last = rec.calls[rec.calls.length - 1];
     if (call && (!last || last.action !== call.action || last.kind !== (call.kind ?? null))) {
       rec.calls.push({ sessionTime: t, lapNum: playerLap, action: call.action, kind: call.kind ?? null, reason: call.reason ?? null });
+    } else if (call && call.kind == null) {
+      // A qualifying call (no kind) is a live reading: keep the last, not the lap start's "0.001 up on your best".
+      last.reason = call.reason ?? null;
     }
     for (const i of (snap && snap.insights) || []) {
       const sig = `${i.severity}|${i.message}`;

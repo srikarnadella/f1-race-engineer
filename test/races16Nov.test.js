@@ -244,3 +244,32 @@ test('a flashback across the middle of the lap is not the line: the lap keeps it
   const lap6 = fm.getCar(PLAYER).lapHistory.find((l) => l.lapNum === 6);
   assert.strictEqual(lap6.neutralised, true, 'the 2:11 lap ran under the safety car: it is not clean pace');
 });
+
+// Qualifying map (docs/superpowers/plans/2026-11-29-05-qualifying.md): lap 1 counts outside a race, your last lap against
+// your best, and against any driver's best lap.
+const fromLap1 = (laps, o) => {
+  const c = carWith(laps, o);
+  c.miniSectors.forEach((m, i) => { m.lapNum = i + 1; });
+  c.lapHistory.forEach((l, i) => { l.lapNum = i + 1; });
+  return c;
+};
+
+test('map: outside a race lap 1 is a lap like any other; in a race it is still the standing start', () => {
+  const me = fromLap1([splitsWith(3600), splitsWith(3600, { 2: 90 })]);
+  assert.strictEqual(mapLoss({ player: me, ahead: null, corners: [], trackLength: 5000, race: false }).laps.sectors[2], 90);
+  assert.strictEqual(mapLoss({ player: me, ahead: null, corners: [], trackLength: 5000 }).laps, null, 'a race skips lap 1: one lap left');
+});
+
+test('map: your last lap against your best lap, and against another driver\'s best, summing to the lap-time gap', () => {
+  const me = fromLap1([splitsWith(3600), splitsWith(3590, { 6: -40 }), splitsWith(3600, { 6: 150 })]);
+  const rival = fromLap1([splitsWith(3595), splitsWith(3580, { 12: -60 })], { name: 'LECLERC' });
+  const m = mapLoss({ player: me, ahead: null, driver: rival, corners: [], trackLength: 5000, race: false });
+  const sum = (xs) => xs.reduce((a, b) => a + b, 0);
+  const lapMs = (splits) => sum(splits);
+  assert.strictEqual(m.best.lapNum, 3);
+  assert.strictEqual(sum(m.best.sectors), lapMs(me.miniSectors[2].splits) - lapMs(me.miniSectors[1].splits));
+  assert.strictEqual(m.best.sectors[6], 200);
+  assert.strictEqual(m.driver.name, 'LECLERC');
+  assert.strictEqual(sum(m.driver.sectors), lapMs(me.miniSectors[2].splits) - lapMs(rival.miniSectors[1].splits));
+  assert.strictEqual(m.driver.sectors[12], 20 + 60, 'they gain there');
+});

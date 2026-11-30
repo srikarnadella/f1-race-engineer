@@ -749,6 +749,60 @@ estimated on the page. Use the taste skill and the dataviz skill for every view.
   best and typical lap in date order and the change from your first race, tyre wear a lap per track and tyre,
   and the calls graded race by race from race.db (20 of 39 right, none wrong, on your 10 races).
   Strategy grades old races' calls from race.db too (`src/data/storeAudit.js`).
+- **R6 Driver profile.** A desktop place (Home, "Driver profile") and an Ask the race tool (`driver_profile`): how you drive
+  against the field, compared only with the cars in the same races. Race pace and lap-time spread against the field's (clean dry
+  laps only: no lap 1, pit, safety-car or invalid laps), tyre wear a lap per compound against the AI's, starts (from R5), passes
+  (the net of the swaps with each car on a lap, not on lap 1, pit or safety-car laps: the raw overtake events gave 337 "passes"
+  in 16 races), corner habits per 10 clean laps with the corners they happen at, wet pace from five wet laps, and up to three
+  strengths and three things to work on from fixed thresholds once there are two races (`src/data/driverProfile.js`,
+  `/api/profile`, `public/profile.js`; `test/driverProfile.test.js`, `desktopProfile.test.js`, `llmTools.test.js`). On the
+  user's 16 races (29 Nov 2026): 0.5% quicker than the field, 2.5 places gained at the start, 40 passes made and 16 lost; to work
+  on: front locking 2.4 every 10 laps (most at Zandvoort 0.8 km), soft wear 4% a lap against 3.1%, laps varying more than the
+  AI's. *Open:* no fuel or traffic correction.
+- **R7 Race plan tab (the strategy sandbox).** A Garage tab, "Race plan", while the race plan exists (a race, before lap 2):
+  the engineer's plan, and yours starting as a copy of it (tyre and laps per stint, up to four stints), priced by the bridge
+  (`/api/plan?stints=16:10,18:20` → `pricePlan` in `src/analysis/racePlan.js`, the same model as the plan search: set pace
+  offset + wear rate × tyre age + pit loss, lap by lap from your typical race lap, the median of your clean dry race laps in
+  your last three races at the track, less the fitted set's offset). Warnings for a stint past its set's life and a dry race on
+  one compound; the address is parsed strictly (at most four `tyre:laps` pairs). "Use my plan" sends the pick over the
+  WebSocket; the bridge keeps it for that session and the race-plan radio card says "Your plan, ..." (`test/racePlanPrice.test.js`,
+  `sandbox.test.js`, additions to `raceAnalysis`, `store`, `races29Nov`). *Open:* no traffic or safety-car model; the countdown
+  and pit timing still follow the field, not your pick.
+- **A8 Undercut, cover and overcut calls.** The headline call now makes the tactical stop itself (`src/analysis/cutCall.js`,
+  rule `cutCallRule`): BOX "Cover X - box this lap, they stop now" when the car within 2.5 s behind stops this lap, two laps
+  of fresh-tyre gain cover the gap and your own stop is within 3 laps; BOX "Undercut X - box this lap, ~0.6s ahead after their
+  stop" on the car within 1.5 s ahead due in 1-3 laps when the gain beats the gap; PUSH "Overcut X - push, 2 laps then box"
+  when the car just ahead has just stopped. Settled 5 s; a BOX holds until you or that car pit or the race is neutralised.
+  Below anything forced (penalty, weather, damage, cheap stop, cliff, pit window). The calls audit grades them on the car
+  beside you: right when you are ahead of it two laps after both stops (`test/cutCall.test.js`, `callsAudit`, `races29Nov`).
+  Found in the 29 Nov audit: in Barcelona, Zandvoort and Interlagos the driver made every stop with no call.
+  *Open:* thresholds are judgement, not fitted; not yet run in the game.
+- **R8 Battles.** Live: two cars fighting just behind you (the first within 1.5 s, the second within 0.6 s of it) are one
+  info line, "NORRIS and HULKENBERG fighting behind you - they're costing each other time", and the defend call keeps the
+  name it had when the fight began until they split past 1 s (Interlagos lap 3: three name swaps in 5 s); two fighting just
+  ahead within 2 s: "RUSSELL and SAINZ fighting ahead - you're 1.5s back" (rule `battleNearby`). After the race: Race
+  analysis, Battles: every car within a second of you at the line for two laps or more (gap from the two gaps to the leader;
+  not lap 1 or safety-car laps; a lap with no gap sent doesn't end it), passes each way leaving out pit laps, closest gap and
+  how it ended (`src/data/battles.js`, `/api/debrief/battles`; `test/battles.test.js`, `desktopAnalysis`, `races29Nov`).
+  Interlagos (29 Nov check): ALONSO laps 3-8 ending at the stop, NORRIS 2-4, GASLY 12-15, HAMILTON 13-16.
+- **Q10 Qualifying, sharper.** Your ideal lap (your best valid sectors over timed laps: valid, three sectors, within 7% of your
+  best) and, after each timed lap that isn't a best, one line: "1:21.910 - S2 0.41 off your best, ideal lap 1:21.400" (rule
+  `quali`, `analysis/qualifying.js` `sectors`). A fourth qualifying screen, Map: the track coloured by your last lap against your
+  best lap, or against the best lap of a driver picked from the order (sent by name; `mapLoss` modes `best` and `driver`), and
+  outside a race lap 1 counts in the mini-sectors. The Debrief says "You left on lap 3 with 9:12 to go; the field's times after
+  that are the game's" when you leave a qualifying early (`leftEarly`). In Q1/Q2 the best-lap line already leads with the cut;
+  a short qualifying has none (`test/qualifying.test.js`, `qualiMode`, `races16Nov`, `debrief`, `ui`). *Open:* rival traces after
+  you leave are still kept (the 20 Nov guard drops the cut-short ones).
+- **R9 Review (after the race).** Race analysis lists Review first for a race (`src/data/raceReview.js`,
+  `/api/debrief/review`): the plan read back from the race-plan radio card ("Plan, ..." or "Your plan, ...") against your stops,
+  each with the call before it (BOX, the countdown, or none) and your place before and once the cars within three places had
+  stopped too (Interlagos: "You boxed on lap 9, two laps before the plan, and gained 3 places once the cars around you had
+  stopped"; counted at out-lap+2 it read "lost 7" mid-cycle), the cars your stop undercut (ALONSO, GASLY); the radio as the
+  voice says it (a card is heard when new or when its level rises within 45 s: Interlagos 277 cards, 30 key calls heard, 110 with
+  every call, under-attack rewritten 76 times); and up to three things to work on (the sector you lose most a lap against your
+  best one, the corner your car keeps doing something at, a fight you lost), which come back in the Briefing next time at that
+  track as "Last time here, work on" (`store.lastHomework`; `test/raceReview.test.js`, `briefing`, `desktopAnalysis`).
+  *Open:* the plan is parsed from radio text (a shortcut until it is stored as data); what-if replays not built.
 
 ### Quick gaps
 

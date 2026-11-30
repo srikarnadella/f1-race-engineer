@@ -20,7 +20,7 @@ const { expectedStopIn, learned, maxWear } = require('../analysis/rivalStops');
 const { damageLoss, MINI_SECTORS } = require('../analysis/damageLoss');
 const { qualifying } = require('../analysis/qualifying');
 const { createTyreTempTracker } = require('../analysis/tyreTemps');
-const { racePlan, planOdds, planUncertainty } = require('../analysis/racePlan');
+const { racePlan, planOdds, planUncertainty, pricePlan, parseStints } = require('../analysis/racePlan');
 
 // The overtake model (LightGBM trained on recorded races, ml/overtake_lgbm.py) and its range live in ml/passRange.js.
 const MIN_DEG_CARS = 5;
@@ -320,13 +320,17 @@ function pitTimingFor({ ordered, player, myPace, myDeg, tyreModel, lapsLeft, pit
 // options.hotspotPrior: use the pass map learned from recorded races (off when
 // evaluating on those same races, so they can't leak into the score).
 // memory: earlier races' measurements by track (state/trackMemory.js); none by default.
-function createRaceAnalysis(fieldModel, { hotspotPrior = true, memory = createTrackMemory() } = {}) {
+// typicalLap(trackId): your typical race lap there from the race store (or null), the strategy sandbox's base lap.
+/** @param {any} fieldModel @param {{ hotspotPrior?: boolean, memory?: any, typicalLap?: (trackId: number) => number | null }} [opts] */
+function createRaceAnalysis(fieldModel, { hotspotPrior = true, memory = createTrackMemory(), typicalLap = (_trackId) => null } = {}) {
   const { clock } = fieldModel;
   const measuredLosses = new Map(); // `${carIndex}:${inLapNum}` -> ms; survives lapHistory rolling over
   const weatherAnalysis = createWeatherAnalysis();
   let seenGeneration = fieldModel.getGeneration();
   // The pit-timing pick (a lap number, or 'stay') and a different best lap
   // waiting to settle - it replaces the pick once it has held PICK_SETTLE_MS.
+  // The plan you picked in the Race plan tab, for one session: { uid, stints } (choosePlan).
+  let chosenPlan = null;
   let pitPick = null;
   let pitNext = { lap: null, since: 0 };
   // The tyre fit, with its 90% range, changes only when a lap completes: refit
@@ -844,7 +848,13 @@ function createRaceAnalysis(fieldModel, { hotspotPrior = true, memory = createTr
         const odds = value && planOdds(inputs, planUncertainty({ fitted: trusted, remembered, lossSource: loss.source }));
         plan = { key, value: value && { ...value, odds } };
       }
-      racePlanNow = plan.value && { ...plan.value, degSource: Object.fromEntries([16, 17, 18].map((c) => [c, trusted[c] ? 'this session' : deg[c] ? 'earlier sessions here' : 'estimate'])) };
+      // The sandbox's base: your typical lap less the fitted set's pace offset, so base + a set's offset is your lap on it.
+      const typical = typicalLap(session.trackId);
+      const fitted = (player.tyreSets || []).find((x) => x.fitted);
+      const baseLapMs = typical > 0 ? typical - (fitted ? fitted.lapDeltaTimeMs || 0 : 0) : null;
+      const mine = chosenPlan && chosenPlan.uid === String(fieldModel.getSessionUID()) ? pricePlan({ ...inputs, baseLapMs }, chosenPlan.stints) : null;
+      const chosen = mine && mine.ok ? { stops: mine.stops, stints: mine.stints, boxLaps: mine.boxLaps, totalMs: mine.totalMs } : null;
+      racePlanNow = plan.value && { ...plan.value, inputs: { ...inputs, baseLapMs }, chosen, degSource: Object.fromEntries([16, 17, 18].map((c) => [c, trusted[c] ? 'this session' : deg[c] ? 'earlier sessions here' : 'estimate'])) };
     }
 
     return {
@@ -869,7 +879,19 @@ function createRaceAnalysis(fieldModel, { hotspotPrior = true, memory = createTr
     };
   }
 
-  return { compute, flush: saveFit };
+  // '16:9,18:21' from the Race plan tab (any device on the Wi-Fi can send it: parsed strictly), or null for the engineer's.
+  function choosePlan(param) {
+    if (param == null) {
+      chosenPlan = null;
+      return true;
+    }
+    const stints = parseStints(param);
+    if (!stints) return false;
+    chosenPlan = { uid: String(fieldModel.getSessionUID()), stints };
+    return true;
+  }
+
+  return { compute, flush: saveFit, choosePlan };
 }
 
 module.exports = { predictRejoin, createRaceAnalysis, nameOf, PIT_LOSS_ESTIMATE_MS, REJOIN_LOSS_SHARE };
