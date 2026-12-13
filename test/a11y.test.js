@@ -22,7 +22,6 @@ const tokens = (css) => Object.fromEntries([...css.matchAll(/--([\w-]+):\s*(#[0-
 
 for (const [file, text, backgrounds] of [
   ['public/style.css', ['text', 'muted', 'label', 'good', 'watch', 'act', 'info', 'pb'], ['bg', 'panel', 'panel-2']],
-  ['site/index.html', ['text', 'muted', 'dim', 'go', 'info', 'watch', 'act'], ['bg', 'panel']],
 ]) {
   test(`contrast (${file}): every text colour on every background is at least 4.5:1`, () => {
     const t = tokens(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'));
@@ -35,6 +34,21 @@ for (const [file, text, backgrounds] of [
     assert.deepStrictEqual(low, []);
   });
 }
+
+// The site is a dark circuit guide: each text colour is used only on the fields it is set on, so it is checked against those.
+test('contrast (site/index.html): every text colour on every field it sits on is at least 4.5:1', () => {
+  const t = tokens(fs.readFileSync(path.join(__dirname, '..', 'site/index.html'), 'utf8'));
+  const pairs = [['ink', 'bg'], ['ink', 'surface'], ['ink', 'surface-2'], ['muted', 'bg'], ['muted', 'surface'], ['muted', 'surface-2'],
+    ['white', 'red'], ['kerb', 'bg'], ['kerb', 'surface'], ['bg', 'kerb'], ['bg', 'ink'], ['go', 'surface'], ['watch', 'surface'],
+    ['go', 'app'], ['app-label', 'app'], ['app-label', 'app-2']];
+  const low = [];
+  for (const [fg, bg] of pairs) {
+    assert.ok(t[fg] && t[bg], `--${fg} / --${bg} defined`);
+    const c = contrast(t[fg], t[bg]);
+    if (c < 4.5) low.push(`--${fg} on --${bg}: ${c.toFixed(2)}:1`);
+  }
+  assert.deepStrictEqual(low, []);
+});
 
 // What a screen reader would call an element.
 function accessibleName(el) {

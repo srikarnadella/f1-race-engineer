@@ -29,6 +29,14 @@ test('setup view: in the garage or the pit lane is flagged, on track is not', ()
   assert.strictEqual(setupView({ session: spaQuali, car: car({ lapData: { pitStatus: 0, driverStatus: 0 } }), setups }).inGarage, true, 'the garage');
 });
 
+test('setup view: on the grid before lights out of a race is flagged (no garage when quali was skipped); once the clock runs it is not', () => {
+  const race = { trackId: 10, sessionType: 15 };
+  assert.strictEqual(setupView({ session: race, car: car({ lapData: { pitStatus: 0, driverStatus: 4, currentLapNum: 1, currentLapTimeInMS: 0 } }), setups }).preStart, true);
+  assert.strictEqual(setupView({ session: race, car: car({ lapData: { pitStatus: 0, driverStatus: 4, currentLapNum: 1, currentLapTimeInMS: 5200 } }), setups }).preStart, false, 'racing');
+  assert.strictEqual(setupView({ session: race, car: car({ lapData: { pitStatus: 0, driverStatus: 4, currentLapNum: 3, currentLapTimeInMS: 0 } }), setups }).preStart, false, 'a later lap');
+  assert.strictEqual(setupView({ session: spaQuali, car: car({ lapData: { pitStatus: 0, driverStatus: 4, currentLapNum: 1, currentLapTimeInMS: 0 } }), setups }).preStart, false, 'not a race');
+});
+
 test('setup view: no sheet, a track the sheet lacks, or no setup packet yet says so without failing', () => {
   assert.strictEqual(setupView({ session: spaQuali, car: car(), setups: null }).available, false);
   assert.strictEqual(setupView({ session: { trackId: 4, sessionType: 5 }, car: car(), setups }).available, false, 'Barcelona is not in this sheet');

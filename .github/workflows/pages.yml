@@ -35,7 +35,7 @@ jobs:
       - name: Assemble the site
         run: |
           mkdir -p _site/demo _site/img
-          cp site/index.html _site/
+          cp site/index.html site/track.json _site/
           cp -r public/. _site/demo/
           cp -r site/demo-data _site/demo/demo-data
           cp docs/screenshots/*.png _site/img/

@@ -23,6 +23,8 @@ function setupView({ session, car, setups, best = null, notes = [] }) {
     kind: QUALI(session.sessionType) ? 'q' : 'r',
     editable: !RACE(session.sessionType),
     inGarage: !!lap && (lap.pitStatus !== 0 || lap.driverStatus === 0),
+    // On the grid of a race before lights out: the lap clock hasn't started. A race started from the grid has no garage.
+    preStart: RACE(session.sessionType) && !!lap && lap.currentLapNum <= 1 && !(lap.currentLapTimeInMS > 0),
     rows: cmp ? cmp.rows : [],
     off: cmp ? cmp.off : 0,
     notes: cmp ? cmp.notes : null,

@@ -33,6 +33,15 @@ test('rail: in the garage before a race (the car cannot be changed) the Briefing
   assert.deepStrictEqual(tabs(app), ['Drive', 'Battle', 'Strategy', 'Weather', 'Custom', 'Briefing', 'Tyres', 'Setups']);
 });
 
+test('rail: on the grid before a race started from the grid (no garage visit), the Briefing, Tyres and Setups are listed', (t) => {
+  const app = open(t);
+  app.connect();
+  app.send(snap({ setup: { ...setup(false), editable: false, preStart: true } }));
+  assert.deepStrictEqual(tabs(app), ['Drive', 'Battle', 'Strategy', 'Weather', 'Custom', 'Briefing', 'Tyres', 'Setups']);
+  app.send(snap({ setup: { ...setup(false), editable: false, preStart: false } }));
+  assert.deepStrictEqual(tabs(app), ['Drive', 'Battle', 'Strategy', 'Weather', 'Custom'], 'gone once the race is on');
+});
+
 test('rail: Debrief appears when the session is over, and only then', (t) => {
   const app = open(t, { storage: { 'raceEngineer.auto': false } });
   app.connect();

@@ -47,8 +47,11 @@
       if (which === 'behind' && car.overtakeAvailable) [out.extra, out.extraTone] = ['Has Overtake mode on you', 'is-act'];
     } else if (close) {
       [out.extra, out.extraTone] = [which === 'ahead' ? 'In DRS range' : 'In your DRS range', which === 'ahead' ? 'is-good' : 'is-act'];
-    } else if (isNum(car.lapsToDrs)) {
-      out.extra = `DRS range in ~${Math.ceil(car.lapsToDrs)} lap${Math.ceil(car.lapsToDrs) === 1 ? '' : 's'}`;
+    }
+    // The broadcast's "on pace to attack in 2.3 laps": laps until within a second (DRS, or Overtake mode in 2026).
+    if (!out.extra && isNum(car.lapsToDrs)) {
+      const n = car.lapsToDrs.toFixed(1);
+      [out.extra, out.extraTone] = [which === 'ahead' ? `On pace to attack in ~${n} laps` : `On pace to attack you in ~${n} laps`, which === 'ahead' ? 'is-good' : 'is-watch'];
     }
     out.tyre = tyreCompare(car, s.player && s.player.tyresAgeLaps);
     // Straight-line speed on the last green lap: who has the edge down the straights.

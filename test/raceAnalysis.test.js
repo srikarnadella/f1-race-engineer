@@ -161,6 +161,47 @@ test('gap trend and laps-to-DRS come from the pace difference', () => {
   assert.strictEqual(ahead.lapsToCatch, 4);
 });
 
+// Abu Dhabi, 11 Dec 2026: lap 1 and the laps after a stop read "Pace: needs a clean lap" for over a lap.
+test('gap trend: before there is a clean lap, it is estimated from how the gap moved over the last stretch of track', () => {
+  const fm = createFieldModel();
+  fm.dispatch(PACKET_IDS.SESSION, header(0), { trackId: 17, totalLaps: 20, trackLength: 4000, sessionType: 15 });
+  const ra = createRaceAnalysis(fm);
+  // Lap 1: the player (2) closes on car 1 from 2.0s to 1.5s over half a lap (2000 m): 1.0s a lap.
+  const at = (m, gap, t) => {
+    fm.dispatch(PACKET_IDS.LAP_DATA, header(t), { cars: lapCars(1, { 2: { deltaToCarInFrontInMS: gap } }).map((c, i) => ({ ...c, lapDistance: m, totalDistance: m + (4 - i) * 200 })) });
+    return ra.compute().field.find((c) => c.carIndex === 1);
+  };
+  let ahead = at(100, 2000, 1);
+  assert.strictEqual(ahead.gapTrendEstMsPerLap, null, 'one sample is not a trend');
+  for (let k = 1; k <= 20; k++) ahead = at(100 + k * 100, 2000 - k * 25, 1 + k);
+  assert.strictEqual(ahead.gapTrendEstMsPerLap, -1000);
+  assert.strictEqual(ahead.gapTrendMsPerLap, null, 'the calls keep to clean-lap pace');
+  assert.strictEqual(ahead.lapsToDrs, 0.5); // (1500 - 1000) / 1000: "on pace to attack in 0.5 laps"
+});
+
+test('gap trend: the estimate is not given once there is clean-lap pace', () => {
+  const fm = createFieldModel();
+  runLaps(fm, 4, (lap) => (lap > 1 ? { 1: { lastLapTimeInMS: 90500 } } : {}));
+  const ahead = createRaceAnalysis(fm).compute().field.find((c) => c.carIndex === 1);
+  assert.deepStrictEqual([ahead.gapTrendMsPerLap, ahead.gapTrendEstMsPerLap], [-500, null]);
+});
+
+test('gap trend: the estimate needs half a lap of samples, and starts over when a car is in the pits', () => {
+  const fm = createFieldModel();
+  fm.dispatch(PACKET_IDS.SESSION, header(0), { trackId: 17, totalLaps: 20, trackLength: 4000, sessionType: 15 });
+  const ra = createRaceAnalysis(fm);
+  const at = (m, gap, t, pit = 0) => {
+    fm.dispatch(PACKET_IDS.LAP_DATA, header(t), { cars: lapCars(1, { 1: { pitStatus: pit }, 2: { deltaToCarInFrontInMS: gap } }).map((c, i) => ({ ...c, lapDistance: m, totalDistance: m + (4 - i) * 200 })) });
+    return ra.compute().field.find((c) => c.carIndex === 1);
+  };
+  let ahead;
+  for (let k = 0; k <= 10; k++) ahead = at(100 + k * 100, 2000 - k * 25, 1 + k);
+  assert.strictEqual(ahead.gapTrendEstMsPerLap, null, '1000 m is under half the 4000 m lap');
+  at(1200, 1700, 12, 1); // car 1 in the pit lane: what came before says nothing
+  for (let k = 1; k <= 12; k++) ahead = at(1200 + k * 100, 1700, 12 + k);
+  assert.strictEqual(ahead.gapTrendEstMsPerLap, null, 'only 1100 m since the pit lane');
+});
+
 test('a car in the pit lane behind the player does not trigger "defend"', () => {
   const fm = createFieldModel();
   const ie = createInsightEngine(fm);

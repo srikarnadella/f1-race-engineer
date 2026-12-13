@@ -10,9 +10,9 @@ time: *More info → Run anyway*. Windows Firewall may ask whether Undercut can 
 on private networks, or phones (and the game on a console) can't reach it.
 
 It opens on **Home**, a full-window page with one bar into each part of the app: the live dashboard
-(position, lap and the current call once the game is connected), race analysis, Ask the race, Storage
-and Connect. Live dashboard is the dashboard, with the left rail of race screens (keys
-**1–6**, Home at the top). The others are places of their own that fill the window, with a **← Home**
+(position, lap and the current call once the game is connected), Race analysis, Driver profile, Setups, Ask the race,
+Storage, and Connect and record. Live dashboard is the dashboard, with the left rail of race screens (number keys
+**1–9**, Home at the top). The others are places of their own that fill the window, with a **← Home**
 button; Esc goes back too. The content scales with the window: it is laid out for 1440 x 900, and a
 bigger or smaller window zooms the whole page (between 80% and 175%), so a 4K or ultrawide screen isn't
 left mostly empty.
@@ -55,14 +55,14 @@ npm install
 npm run demo
 ```
 
-Open **http://localhost:8080**. Keys **1–6** switch screens, and **Settings → Auto-switch screens**
+Open **http://localhost:8080**. Number keys **1–9** switch screens, and **Settings → Auto-switch screens**
 lets it follow the race on its own.
 
 The demo replays a *made-up* session through the real engine: a scripted five-lap race at the Red
 Bull Ring, written out as genuine game packets so every call fires in turn (a tyre cliff, a rival
 pitting, a car attacking from behind, a VSC, fuel running short). It's not real game data, and the
-dashboard marks it as **Demo replay**. The [website demo](https://srikarnadella.github.io/f1-race-engineer/)
-replays a real race instead.
+dashboard marks it as **Demo replay**. The [website](https://srikarnadella.github.io/f1-race-engineer/)
+replays a real race instead, in two demos: the dashboard, and the Windows app's own screens.
 
 ## Use it with the game
 
@@ -78,7 +78,7 @@ flowchart LR
 1. **On your PC:** `npm install`, then `npm start`. It prints the address to open and a QR code:
    ```
    [server] dashboard: http://localhost:8080
-   [server] on other devices (same Wi-Fi): http://192.168.1.23:8080
+   [server] on other devices (same Wi-Fi): http://<your PC's address>:8080
    [udp] listening for F1 telemetry on 0.0.0.0:20777
    ```
 2. **In F1 26:** *Settings → Telemetry Settings*: UDP Telemetry **On**, UDP Port **20777**, UDP Send
@@ -115,9 +115,9 @@ Everything stays on your PC:
 
 Browsers only let a page use the microphone over https. With [mkcert](https://github.com/FiloSottile/mkcert):
 
-1. `mkcert -install`, then `mkcert 192.168.1.23 localhost` (use your PC's address).
+1. `mkcert -install`, then `mkcert <your PC's address> localhost` (the address `npm start` prints).
 2. Install mkcert's root certificate on the tablet (`mkcert -CAROOT` shows where it is).
-3. Start with `npm start -- --https-cert 192.168.1.23+1.pem --https-key 192.168.1.23+1-key.pem`.
+3. Start with `npm start -- --https-cert "<your PC's address>+1.pem" --https-key "<your PC's address>+1-key.pem"` (the two files mkcert just wrote).
 
 The QR code then points at the https address. On the PC itself, `http://localhost:8080` already counts
 as secure.

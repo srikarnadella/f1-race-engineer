@@ -66,12 +66,15 @@
 
   // "Closing 0.5s/lap" etc, from the server's gap trend (negative = shrinking).
   function trendText(car, side) {
-    const t = car && car.gapTrendMsPerLap;
-    if (!isNum(t)) return { text: 'Pace: needs a clean lap', tone: 'is-muted' };
-    const rate = `${secs(t)}s/lap`;
-    if (Math.abs(t) < 50) return { text: 'Holding the gap', tone: 'is-muted' };
-    if (side === 'ahead') return t < 0 ? { text: `Closing ${rate}`, tone: 'is-good' } : { text: `Dropping ${rate}`, tone: 'is-watch' };
-    return t < 0 ? { text: `Catching you ${rate}`, tone: 'is-act' } : { text: `Pulling away ${rate}`, tone: 'is-good' };
+    // Until there is clean-lap pace (lap 1, after a stop), the estimate from how the gap moved on track, marked with ~.
+    const est = car && !isNum(car.gapTrendMsPerLap) && isNum(car.gapTrendEstMsPerLap);
+    const t = car && (est ? car.gapTrendEstMsPerLap : car.gapTrendMsPerLap);
+    if (!isNum(t)) return { text: 'Pace: measuring the gap', tone: 'is-muted' };
+    const rate = `${secs(t)}s/lap${est ? ' (est.)' : ''}`;
+    const r = (text, tone) => ({ text: est ? `~${text}` : text, tone });
+    if (Math.abs(t) < 50) return r('Holding the gap', 'is-muted');
+    if (side === 'ahead') return t < 0 ? r(`Closing ${rate}`, 'is-good') : r(`Dropping ${rate}`, 'is-watch');
+    return t < 0 ? r(`Catching you ${rate}`, 'is-act') : r(`Pulling away ${rate}`, 'is-good');
   }
 
   function tyreCompare(car, myAge) {

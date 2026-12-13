@@ -6,7 +6,7 @@ const { MODELS } = require('../src/llm/catalog');
 // Ask the race (public/askrace.js, roadmap L3): its own place, the "not while racing" notice first,
 // then Ollama and the models: download with progress, cancel, delete. window.undercut.llm is the
 // app's bridge to Ollama (desktop/preload.js); here a fake.
-function fakeApi({ installed = true, models = ['qwen3:4b'] } = {}) {
+function fakeApi({ installed = true, models = ['qwen3:4b'], webDemo = false } = {}) {
   const status = { version: '0.1.0', mode: 'live', replay: null, recording: null, settings: { httpPort: 8080, udpPort: 20777, share: false, phoneVoice: false }, pairUrl: null, addresses: [], clients: 1, dataDir: 'C:/data', analyzing: [] };
   const ok = async () => status;
   const handlers = {};
@@ -37,7 +37,7 @@ function fakeApi({ installed = true, models = ['qwen3:4b'] } = {}) {
     stop: async () => { calls.push(['stop']); },
   };
   return {
-    api: { status: ok, setSettings: ok, record: ok, stopRecording: ok, replay: ok, live: ok, captures: async () => [], analyze: ok, deleteCapture: ok, deleteSession: ok, showCapture: ok, openReport: ok, openDataFolder: ok, openInBrowser: ok, speech: { start: ok, stop: ok }, llm, on: (ch, fn) => { handlers[ch] = fn; return () => {}; } },
+    api: { status: ok, setSettings: ok, record: ok, stopRecording: ok, replay: ok, live: ok, captures: async () => [], analyze: ok, deleteCapture: ok, deleteSession: ok, showCapture: ok, openReport: ok, openDataFolder: ok, openInBrowser: ok, speech: { start: ok, stop: ok }, llm, ...(webDemo ? { webDemo } : {}), on: (ch, fn) => { handlers[ch] = fn; return () => {}; } },
     handlers,
     calls,
     progress: (id, fraction) => setDl(id, { fraction, completed: fraction * 2.0e9 }),
@@ -426,4 +426,21 @@ test('ask the race: a chart button is labelled as drawn from the recording with 
   [...app.doc.querySelectorAll('.llm__chip--chart')].find((b) => b.textContent === 'Positions').click();
   await settle();
   assert.match(app.doc.querySelector('.llm__answer .llm__fine').textContent, /no model/i);
+});
+
+// The website's app demo (demo/?app): the screen as the app shows it, so a visitor sees what it is, but the box says
+// it can't work there (no model on the web) and nothing can be sent.
+test('ask the race: in the web demo the screen shows, the box says it is not available on the web, nothing is asked', async (t) => {
+  const app = await openAsk(t, { webDemo: true });
+  const box = app.doc.querySelector('.llm__question');
+  assert.ok(!app.doc.querySelector('.llm__chat').hidden, 'the chat shows');
+  assert.strictEqual(box.getAttribute('placeholder'), 'Not available on the web');
+  assert.ok(box.disabled, 'the box');
+  assert.ok(app.doc.querySelector('.llm__ask').disabled, 'Send');
+  assert.ok(app.doc.querySelector('.llm__tools-btn').disabled, 'Charts');
+  const chips = [...app.doc.querySelectorAll('.llm__suggest .llm__chip')];
+  assert.ok(chips.length && chips.every((b) => b.disabled), 'the suggestions show but are off');
+  chips[0].click();
+  await settle();
+  assert.deepStrictEqual(app.fake.calls.filter((c) => c[0] === 'ask'), []);
 });

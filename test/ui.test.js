@@ -88,6 +88,7 @@ const NOT_IN_THE_SYNTHETIC_RACE = [
   '$.debrief.sessions[].points (empty)', // ...nor a final classification
   '$.debrief.sessions[].positionChart (empty)', // ...nor Lap Positions
   '$.debrief.sessions[].leftEarly (empty)', // a race: nobody leaves a qualifying early (test/debrief.test.js covers it)
+  '$.nearby[].gapTrendEstMsPerLap (empty)', // the synthetic race has clean-lap pace before anyone is close
   '$.setup.source (empty)', // no setup spreadsheet imported
   '$.setup.history (empty)', // no earlier session at this track in the store
   '$.map.outline (empty)', // no clean lap of the track yet

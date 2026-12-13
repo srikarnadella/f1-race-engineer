@@ -954,7 +954,7 @@ body {
 .home__dest {
   appearance: none; border: 0; border-radius: 4px; cursor: pointer;
   display: flex; align-items: center; justify-content: space-between; gap: 20px;
-  min-height: clamp(56px, 8.4vh, 78px); padding: 0 24px;
+  min-height: clamp(52px, 7vh, 78px); padding: 0 24px; /* seven places fit above the wordmark in a 900-tall window */
   background: #121212; color: var(--text); font: inherit; text-align: left;
   transition: background 0.14s, transform 0.08s;
   animation: home-rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
@@ -975,7 +975,7 @@ body {
 .home__dest:disabled:hover { background: #121212; }
 .home__dest:disabled .home__state { color: #9a9a9a; }
 .home__mark {
-  grid-area: mark; margin: 0 0 -0.11em -0.04em; font-size: clamp(96px, 21.6vw, 400px); font-weight: 800;
+  grid-area: mark; margin: 0 0 -0.11em -0.04em; font-size: clamp(72px, min(21.6vw, 24vh), 400px); /* by height too, so it never runs into the places */ font-weight: 800;
   line-height: 1; letter-spacing: -0.055em; white-space: nowrap; color: var(--text);
   animation: home-rise 0.8s 0.15s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }

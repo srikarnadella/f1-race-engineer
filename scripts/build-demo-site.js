@@ -7,6 +7,7 @@
 //   npm run site                                 build site/demo-data/ (CI does this on deploy)
 //   npm run site -- --race captures/<folder>     (re)build site/race-data/ from a real race
 //   npm run site -- --race <dir> --laps 11-16    ...the live screens play laps 11 to 16 (the default)
+//   npm run site -- --race <dir> --data <dir> --app-only   only (re)write the app demo's answers (site/race-data/api/app/)
 //   npm run site -- --serve                      preview at http://localhost:8099
 //
 // The live screens play a stretch of a real race, and the Debrief shows all
@@ -21,6 +22,8 @@ const http = require('http');
 const zlib = require('zlib');
 const { readLog } = require('../src/capture/logFile');
 const { createPipeline } = require('../src/pipeline');
+const { createOutlines } = require('../src/state/trackOutline');
+const { appDemoKey } = require('../public/demo-bridge');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, 'site', 'demo-data');
@@ -54,7 +57,8 @@ function neighboursHavePace(snap) {
 
 async function replay(file, { onTick, everyMs = TICK_MS, store = null, setups = null }) {
   let clock = EPOCH;
-  const pipeline = createPipeline({ now: () => clock, source: 'demo', store, setups });
+  const outlines = createOutlines();
+  const pipeline = createPipeline({ now: () => clock, source: 'demo', store, setups, outlines });
   let lastTick = -Infinity;
   let t0 = null;
   const origWarn = console.warn;
@@ -72,7 +76,7 @@ async function replay(file, { onTick, everyMs = TICK_MS, store = null, setups = 
   } finally {
     console.warn = origWarn;
   }
-  return { debrief: pipeline.debrief };
+  return { debrief: pipeline.debrief, outlines };
 }
 
 // Records what the dashboard would have received, twice a second, while
@@ -121,6 +125,63 @@ function garageSources(dataDir) {
   return { store, setups: fs.existsSync(setupsFile) ? JSON.parse(fs.readFileSync(setupsFile, 'utf8')) : null };
 }
 
+// The app demo (demo/?app, public/demo-bridge.js): what the Windows app's places ask the bridge, answered now
+// as src/index.js's api() would, and saved under api/app/. Only the tracks of the demo's own sessions leave the PC:
+// the store is a copy, and every session at any other track is deleted from it first.
+function appAnswers(race, { store, setups }, dir) {
+  const sessions = race.debrief.view().sessions.filter((x) => x.laps.length);
+  if (!store || !sessions.length) return console.log('[site] app demo: no race store (--data), nothing written');
+  // The game's name for your seat reads "You" here too (round(), as in the live frames).
+  if (!playerName) for (const x of sessions) {
+    const me = ((race.debrief.fieldLaps(x.id) || {}).cars || []).find((c) => c.isPlayer);
+    if (me) { playerName = me.name; break; }
+  }
+  const tracks = [...new Set(sessions.map((x) => x.track))];
+  store.db.prepare(`DELETE FROM session WHERE track IS NULL OR track NOT IN (${tracks.map(() => '?').join(', ')})`).run(...tracks);
+  store.db.prepare('DELETE FROM capture WHERE capture_id NOT IN (SELECT capture_id FROM session)').run();
+  const { findStoreSession } = require('../src/data/storeAudit');
+  const { trends } = require('../src/data/trends');
+  const { driverProfile } = require('../src/data/driverProfile');
+  const { battles } = require('../src/data/battles');
+  const { planVsActual, radioScorecard, homework } = require('../src/data/raceReview');
+  const { cornerTrends, cornerTracks } = require('../src/data/cornerTrends');
+  const { buildLibrary } = require('../src/analysis/setupLibrary');
+  fs.rmSync(path.join(dir, 'api', 'app'), { recursive: true, force: true });
+  const put = (pathname, params, data) => write(`api/app/${appDemoKey(pathname, new URLSearchParams(params))}.json`, data, dir);
+  const notInStore = { error: 'This race is not in the race store.' };
+  for (const x of sessions) {
+    const sid = findStoreSession(store.db, { uid: x.uid, track: x.track, sessionType: x.sessionType, startedAt: x.startedAt });
+    put('/api/debrief/field', { session: x.id }, race.debrief.fieldLaps(x.id));
+    put('/api/debrief/review', { session: x.id }, sid ? { plan: planVsActual(store.db, sid), radio: radioScorecard(store.db, sid), homework: homework(store.db, sid) } : notInStore);
+    put('/api/debrief/battles', { session: x.id }, sid ? battles(store.db, sid) : notInStore);
+  }
+  put('/api/debrief/older', {}, { sessions: [] }); // the demo's sessions are all in the snapshot
+  put('/api/trends', {}, trends(store.db));
+  put('/api/profile', {}, driverProfile(store.db));
+  const corners = cornerTracks(store.db);
+  put('/api/corners', {}, { tracks: corners });
+  for (const t of corners) put('/api/corners', { track: t.track }, cornerTrends(store.db, t.track));
+  put('/api/setups', {}, { sheet: setups ? setups.game : null, tracks: buildLibrary({ sessions: store.setupLibrarySessions(), notes: store.setupNotes(), sheet: setups }) });
+  // The outlines this replay learned, by track (a clean lap draws one).
+  const { TRACKS } = require('../src/udp/gameIds');
+  for (const t of tracks) {
+    const id = Object.entries(TRACKS).find(([, name]) => name === t);
+    put('/api/outline', { track: t }, { outline: id ? race.outlines.get(Number(id[0])) : null });
+  }
+  console.log(`[site] app demo: ${fs.readdirSync(path.join(dir, 'api', 'app')).length} answers for ${tracks.join(' and ')}`);
+}
+
+// --app-only: replay the race for the app demo's answers, leaving the committed live frames as they are.
+async function buildAppOnly(raceDir, dataDir) {
+  const file = ['packets.f1log.gz', 'packets.f1log'].map((f) => path.join(raceDir, f)).find((f) => fs.existsSync(f));
+  if (!file) throw new Error(`no packets.f1log(.gz) in ${raceDir}`);
+  console.log(`[site] replaying ${path.relative(ROOT, file)} for the app demo (takes a minute)...`);
+  const sources = garageSources(dataDir);
+  const race = await replay(file, sources);
+  appAnswers(race, sources, RACE_OUT);
+  if (sources.store) sources.store.close();
+}
+
 async function buildRace(raceDir, [from, to], dataDir) {
   const file = ['packets.f1log.gz', 'packets.f1log'].map((f) => path.join(raceDir, f)).find((f) => fs.existsSync(f));
   if (!file) throw new Error(`no packets.f1log(.gz) in ${raceDir}`);
@@ -133,7 +194,8 @@ async function buildRace(raceDir, [from, to], dataDir) {
     const s = t.snap;
     if (s.player && s.session && s.session.sessionType === RACE && s.player.currentLapNum <= 1 && s.analysis && s.analysis.racePlan && s.analysis.racePlan.inputs) grid = s;
   };
-  const race = await replay(file, { onTick, ...garageSources(dataDir) });
+  const sources = garageSources(dataDir);
+  const race = await replay(file, { onTick, ...sources });
   if (!live.frames.length) throw new Error(`no race laps ${from}-${to} in ${raceDir}`);
   // Open on track: a demo that starts in the pit lane reads as a frozen dashboard.
   const onTrack = live.frames.findIndex((fr) => !fr.s.player.pitStatus);
@@ -152,6 +214,7 @@ async function buildRace(raceDir, [from, to], dataDir) {
   fs.writeFileSync(path.join(RACE_OUT, 'snapshots.json.gz'), zlib.gzipSync(JSON.stringify(frames, round), { level: 9 }));
   write('sessions.json', debriefSessions(race.debrief, RACE_OUT), RACE_OUT);
   write('models-tyre.json', live.tyre(), RACE_OUT);
+  appAnswers(race, sources, RACE_OUT);
   if (grid) {
     const { updatedAtMs, field, debrief, ...rest } = grid;
     const at = field.findIndex((c) => c.isPlayer);
@@ -176,6 +239,7 @@ async function main() {
   const lapsIdx = args.indexOf('--laps');
   const laps = (lapsIdx >= 0 ? args[lapsIdx + 1] : '11-16').split('-').map(Number);
   const dataIdx = args.indexOf('--data');
+  if (raceIdx >= 0 && args.includes('--app-only')) return buildAppOnly(path.resolve(args[raceIdx + 1]), dataIdx >= 0 ? path.resolve(args[dataIdx + 1]) : null);
   if (raceIdx >= 0) await buildRace(path.resolve(args[raceIdx + 1]), laps, dataIdx >= 0 ? path.resolve(args[dataIdx + 1]) : null);
 
   fs.rmSync(OUT, { recursive: true, force: true });

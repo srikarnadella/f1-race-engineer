@@ -32,7 +32,9 @@
   // On GitHub Pages there's no bridge to talk to: the page plays a recording
   // the real engine made (npm run site) instead. The debrief's on-demand
   // requests are answered from files saved alongside it.
-  const RECORDED = location.hostname.endsWith('.github.io') || new URLSearchParams(location.search).has('recorded');
+  const RECORDED = location.hostname.endsWith('.github.io') || new URLSearchParams(location.search).has('recorded') || new URLSearchParams(location.search).has('app');
+  // The app demo (demo/?app): the Windows app's own places on the same recording, opening on Home (public/demo-bridge.js).
+  const APP_DEMO = RECORDED && !!window.RaceDemoApp && new URLSearchParams(location.search).has('app');
   const DEMO_DATA = 'demo-data/';
   // The recorded demo's grid snapshot (briefing, setup, tyre sets, race plan), shown on the Garage screens; null without one.
   let recordedGarage = null;
@@ -49,6 +51,9 @@
             // Your best lap against a rival's: saved for each rival lap offered.
             : u.pathname.endsWith('/compare') && !p.has('a') && /^r\d+$/.test(p.get('b') || '') ? `compare-${p.get('session')}-${p.get('b')}` : null;
       if (file) return realFetch(`${DEMO_DATA}api/${file}.json`);
+      // The app's places: their answers were saved at build time; one that wasn't falls through to the error below.
+      const saved = APP_DEMO && window.RaceDemoApp.appDemoKey(u.pathname, p);
+      if (saved) return realFetch(`${DEMO_DATA}api/app/${saved}.json`).then((r) => (r.ok ? r : new Response(JSON.stringify({ error: 'Not saved in the app demo.' }), { headers: { 'Content-Type': 'application/json' } })));
       // The Race plan tab: priced in the browser by the bridge's own code, from the race plan on the grid.
       const plan = recordedGarage && recordedGarage.analysis && recordedGarage.analysis.racePlan;
       if (u.pathname.endsWith('/api/plan') && plan && window.RacePlan) {
@@ -169,7 +174,7 @@
       return 'home';
     }
   }
-  let currentId = RECORDED ? 'drive' : PC_SCREENS.length ? appScreen() : load(STORE.screen, 'drive');
+  let currentId = RECORDED && !APP_DEMO ? 'drive' : PC_SCREENS.length ? appScreen() : load(STORE.screen, 'drive');
   currentId = RENAMED[currentId] || currentId;
   if (!screens().some((s) => s.id === currentId)) currentId = 'drive';
   let editing = false;
@@ -487,7 +492,7 @@
   function updateTabGate(s) {
     const su = s.setup;
     const garage = !!(s.connected && su && su.inGarage);
-    const next = { setup: garage && !!su.editable, brief: garage, over: !!(s.focus && s.focus.reason === 'Session over'), plan: !!(s.connected && s.analysis && s.analysis.racePlan && s.analysis.racePlan.inputs) };
+    const next = { setup: garage && !!su.editable, brief: garage || !!(s.connected && su && su.preStart), over: !!(s.focus && s.focus.reason === 'Session over'), plan: !!(s.connected && s.analysis && s.analysis.racePlan && s.analysis.racePlan.inputs) };
     if (next.setup === gate.setup && next.brief === gate.brief && next.over === gate.over && next.plan === gate.plan) return;
     Object.assign(gate, next);
     renderTabs();
@@ -895,6 +900,8 @@
           // The Garage screens show the grid before the start; the rest play the race.
           const onGarage = grid && (screens().find((x) => x.id === currentId) || {}).group === 'garage';
           render({ ...(onGarage ? grid : frame.s), updatedAtMs: Date.now(), debrief });
+          // The website draws the track beside the dashboard, in step with it (site/track.json is keyed by frame).
+          if (window.parent !== window) window.parent.postMessage({ type: 'frame', i }, location.origin);
           const last = i === frames.length - 1;
           setTimeout(step, last ? 2000 : frames[i + 1].t - frame.t);
           i = last ? 0 : i + 1;

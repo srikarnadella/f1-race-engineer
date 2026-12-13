@@ -357,6 +357,9 @@ function createRaceAnalysis(fieldModel, { hotspotPrior = true, memory = createTr
   // (the lowest reading in the set's first lap - the damage packet can lag
   // the tyre change). Unknown (joined mid-stint) counts as a new set.
   const stintStart = new Map();
+  // Each rival's gap to you by your distance travelled: carIndex -> [{ d, gap }], the last lap's worth. Until both cars have
+  // a clean lap (lap 1, after a stop) the closing rate is estimated from how this gap moved.
+  const gapSamples = new Map();
   // The player's damage: { firstLap, lap, atM, total, base } - the lap and
   // point of the first hit and of the latest, and the clean laps before it
   // (kept here: a long stint would otherwise roll them out of lap history).
@@ -585,6 +588,7 @@ function createRaceAnalysis(fieldModel, { hotspotPrior = true, memory = createTr
       stopWears.length = 0;
       learnedFrom.clear();
       stintStart.clear();
+      gapSamples.clear();
       seenPitEntry.clear();
       damageHit = null;
       sawUndamaged = false;
@@ -661,6 +665,24 @@ function createRaceAnalysis(fieldModel, { hotspotPrior = true, memory = createTr
     }
     const startWearOf = (car) => (stintStart.get(car.carIndex) || {}).wear || 0;
     const stopIn = new Map(ordered.map((car) => [car.carIndex, stopInLapsOf(car, session, dry, stopShare, car.status ? stopWear[car.status.visualTyreCompound] : null, startWearOf(car), noStopRule)]));
+    // The gap's change per lap from its samples over the last lap of your distance; null under half a lap of
+    // samples. A pit stop (either car) or a safety car starts the samples over.
+    const lapM = session && session.trackLength;
+    const myD = player.lapData.totalDistance;
+    const neutral = !!(session && session.safetyCarStatus);
+    function gapEstimate(car, absGap) {
+      if (!(lapM > 0) || !Number.isFinite(myD) || car.lapData.pitStatus || player.lapData.pitStatus || neutral) {
+        gapSamples.delete(car.carIndex);
+        return null;
+      }
+      let s = gapSamples.get(car.carIndex);
+      if (!s) gapSamples.set(car.carIndex, (s = []));
+      if (s.length && myD < s[s.length - 1].d) s.length = 0; // a flashback
+      if (!s.length || myD - s[s.length - 1].d >= 50) s.push({ d: myD, gap: absGap });
+      while (s.length > 1 && myD - s[0].d > lapM) s.shift();
+      const span = myD - s[0].d;
+      return span >= lapM / 2 ? Math.round(((absGap - s[0].gap) / span) * lapM) : null;
+    }
     const field = ordered.map((car, j) => {
       const pace = cleanPaceMs(car);
       const gap = gapBetweenMs(ordered, myPos, j);
@@ -668,8 +690,12 @@ function createRaceAnalysis(fieldModel, { hotspotPrior = true, memory = createTr
       // Change in the size of the gap per lap: negative = it's shrinking.
       let gapTrend = null;
       if (!isPlayer && pace != null && myPace != null) gapTrend = j < myPos ? myPace - pace : pace - myPace;
+      // Sampled every tick (so it is ready when needed), shown only while there is no clean-lap trend. The calls never use it.
+      const estimate = isPlayer ? null : gapEstimate(car, Math.abs(gap));
+      const gapTrendEst = gapTrend == null ? estimate : null;
+      const trend = gapTrend != null ? gapTrend : gapTrendEst;
       // A projection 75 laps out is noise, not information.
-      const closing = gapTrend != null && gapTrend < 0 && Math.abs(gap) / -gapTrend <= MAX_PROJECTION_LAPS;
+      const closing = trend != null && trend < 0 && Math.abs(gap) / -trend <= MAX_PROJECTION_LAPS;
       const absGap = Math.abs(gap);
       return {
         carIndex: car.carIndex,
@@ -682,8 +708,10 @@ function createRaceAnalysis(fieldModel, { hotspotPrior = true, memory = createTr
         lastLapTimeInMS: car.lapData.lastLapTimeInMS,
         paceMs: pace,
         gapTrendMsPerLap: gapTrend,
-        lapsToDrs: closing && absGap > DRS_RANGE_MS ? (absGap - DRS_RANGE_MS) / -gapTrend : null,
-        lapsToCatch: closing ? absGap / -gapTrend : null,
+        gapTrendEstMsPerLap: gapTrendEst, // from the gap's movement on track, until there is clean-lap pace
+        // Laps until within 1 s (DRS, or Overtake mode in 2026): the broadcast's "on pace to attack in 2.3 laps".
+        lapsToDrs: closing && absGap > DRS_RANGE_MS ? (absGap - DRS_RANGE_MS) / -trend : null,
+        lapsToCatch: closing ? absGap / -trend : null,
         tyreCompound: car.status ? car.status.visualTyreCompound : null,
         tyresAgeLaps: car.status ? car.status.tyresAgeLaps : null,
         numPitStops: car.lapData.numPitStops,

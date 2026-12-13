@@ -345,8 +345,8 @@ count says the field is mixed (`test/mixedField.test.js`).
   gates the rules that matter. Added `.editorconfig` (LF, 2 spaces, final newline) so editors agree. Revisit with
   a formatter only if a team joins.
 - **Q4 Security in CI.** *Done:* `npm run scan` (`scripts/scan-published.js`) and a test that runs it
-  over every tracked file in CI: a LAN address other than the documented examples (192.168.1.23, 192.168.1.5,
-  10.0.0.5), a personal email (noreply and example addresses pass), a local user path, a token or private key.
+  over every tracked file in CI: a LAN address (anywhere but the tests' three made-up
+  examples), a personal email (noreply and example addresses pass), a local user path, a token or private key.
   Planted leaks of each kind are found (`test/publishedScan.test.js`); the repo is clean today. Patterns, not
   entropy: it finds the usual leaks, not every secret. CI also runs `npm audit --omit=dev --audit-level=high` (0 vulnerabilities in what ships on 15 Nov 2026; 9 moderate in dev tools, left out).
 - **Q5 Mutation testing.** Stryker on `src/ml` and `src/analysis`, replacing most of `notes/mutate.sh`. *Test:*

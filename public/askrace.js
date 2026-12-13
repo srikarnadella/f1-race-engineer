@@ -177,7 +177,8 @@
       const live = h('p', { class: 'llm__live', role: 'status', hidden: true }, 'F1 26 is sending telemetry, so questions are off. Ask after the session.');
       const thread = chatState.thread || (chatState.thread = h('ol', { class: 'llm__thread', 'aria-live': 'polite' }));
       const empty = h('div', { class: 'llm__empty' });
-      const question = h('textarea', { class: 'llm__question', rows: 1, maxlength: 2000, placeholder: 'Ask about this session', 'aria-label': 'Question' });
+      const web = !!(api && api.webDemo); // the website's app demo: the screen shows, but there's no model to ask
+      const question = h('textarea', { class: 'llm__question', rows: 1, maxlength: 2000, placeholder: web ? 'Not available on the web' : 'Ask about this session', 'aria-label': 'Question' });
       const askBtn = h('button', { type: 'button', class: 'llm__ask', onclick: () => ask(question.value) }, 'Send');
       const stopBtn = h('button', { type: 'button', class: 'llm__stop', hidden: true, onclick: () => act(() => api.llm.stop()) }, 'Stop');
       const gapPick = h('select', { class: 'llm__gap-driver', 'aria-label': 'Driver for the gap chart' });
@@ -294,11 +295,11 @@
         drawMenu();
         live.hidden = !isLive;
         composer.hidden = !ready;
-        const off = isLive || busy || !sessions.length;
+        const off = isLive || busy || !sessions.length || web;
         askBtn.disabled = off;
         askBtn.hidden = busy;
         stopBtn.hidden = !busy;
-        question.disabled = isLive;
+        question.disabled = isLive || web;
         toolsBtn.disabled = off;
         for (const b of composer.querySelectorAll('.llm__chip')) b.disabled = off;
         // Empty: one greeting with the box under it, centred; then the conversation, the box at the bottom.
@@ -401,7 +402,7 @@
 
       async function ask(text) {
         const q = String(text || '').trim();
-        if (!q || busy || isLive || !sessions.length || !model) return;
+        if (!q || busy || isLive || web || !sessions.length || !model) return;
         busy = true;
         question.value = '';
         question.style.height = '';

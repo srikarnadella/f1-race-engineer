@@ -9,9 +9,10 @@ I built it because the in-game engineer doesn't tell you much, and everything it
 already in the data the game sends out. It's a student project: free, open source, and everything
 runs on your own PC.
 
-**[▶ Try the demo in your browser](https://srikarnadella.github.io/f1-race-engineer/)**: the real
-dashboard replaying a race I recorded at Barcelona: chasing Leclerc, then passing Hamilton for P7 and holding him off.
-No install needed.
+**Try it in your browser, no install needed**, on a race I recorded at Barcelona (chasing Leclerc, then passing
+Hamilton for P7 and holding him off): the [dashboard demo](https://srikarnadella.github.io/f1-race-engineer/#try-dashboard)
+replays it live, and the [app demo](https://srikarnadella.github.io/f1-race-engineer/#try-app) opens the Windows app's
+Home, Race analysis, Driver profile and Setups on it. Recording, replays and Ask the race need the Windows app.
 
 ![The Drive screen: the call, the cars either side, the radio and four projections](docs/screenshots/drive.png)
 
@@ -43,7 +44,7 @@ npm install
 npm run demo        # a made-up five-lap race, no game needed
 ```
 
-Then open **http://localhost:8080**. Keys **1–6** switch screens.
+Then open **http://localhost:8080**. Number keys **1–9** switch screens.
 
 **With the game:** run `npm start` instead, then in F1 26 go to *Settings → Telemetry Settings* and
 turn **UDP Telemetry On** (port **20777**, format **2025** or later). Scan the QR code it prints with
@@ -103,6 +104,6 @@ instead of pretending. Every number is in [docs/accuracy.md](docs/accuracy.md); 
 
 Node.js (no framework, no build step), Electron for the Windows app, WebSockets, SQLite, and plain HTML/CSS/JavaScript for the
 dashboard. The models are written from scratch in JavaScript, except the overtake model: LightGBM, trained in
-Python and run in the app from its exported trees. 1,037 tests, ESLint and a TypeScript check run on every push.
+Python and run in the app from its exported trees. 1,048 tests, ESLint and a TypeScript check run on every push.
 
 Fan project. Not affiliated with Formula 1, the FIA or Electronic Arts. MIT license.

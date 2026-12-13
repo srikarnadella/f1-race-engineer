@@ -9,7 +9,7 @@ don't have to look at all.
 
 ## The screens
 
-Switch with the buttons down the left edge, or keys **1–6**.
+Switch with the buttons down the left edge, or number keys **1–9** (the first nine).
 
 | Screen | What it shows |
 |---|---|
