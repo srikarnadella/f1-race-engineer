@@ -49,3 +49,8 @@ test('app demo: only the demo\'s own tracks leave the PC', { skip: !fs.existsSyn
   for (const t of (profile.pace && profile.pace.byTrack) || []) assert.ok(tracks.has(t.track), `profile track ${t.track}`);
   for (const t of JSON.parse(fs.readFileSync(path.join(APP, 'corners.json'), 'utf8')).tracks) assert.ok(tracks.has(t.track), `corner track ${t.track}`);
 });
+
+test('the site\'s track map names you "You" too', { skip: !fs.existsSync(path.join(__dirname, '..', 'site', 'track.json')) && 'no track map' }, () => {
+  const d = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'site', 'track.json'), 'utf8'));
+  assert.strictEqual(d.names[d.you], 'You');
+});
