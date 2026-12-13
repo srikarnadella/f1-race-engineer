@@ -25,3 +25,9 @@ __pycache__/
 # Desktop installer output (npm run app:build).
 dist/
 .taste-skill/
+# Design-tool working files (impeccable): screenshots, research and its own Copilot install. DESIGN.md and
+# PRODUCT.md are the record.
+.impeccable/
+.github/agents/
+.github/hooks/
+.github/skills/

@@ -231,7 +231,7 @@
         if (key === sig) return;
         sig = key;
 
-        mode.hidden = !replaying;
+        mode.hidden = !replaying || !!api.webDemo;
         setText(st.modeText, replaying ? `Replaying ${status.replay.label}. Nothing is recorded or saved while it plays.` : '');
         setText(st.state, replaying ? 'Replay running' : live ? 'Receiving telemetry' : 'Waiting for F1 26');
         st.state.className = `pc-game__state ${replaying ? 'is-info' : live ? 'is-good' : 'is-watch'}`;
@@ -720,7 +720,7 @@
         setText(line, replaying ? `Replaying ${status.replay.label}. Nothing is saved while it plays.` : on ? 'F1 26 is connected' : 'Waiting for F1 26');
         dot.className = `home__dot ${on ? 'is-good' : replaying ? 'is-info' : 'is-watch'}`;
         demo.hidden = on || replaying;
-        back.hidden = !replaying;
+        back.hidden = !replaying || !!api.webDemo; // the web demo has no live game to go back to
 
         const where = p && p.position ? `P${p.position}${p.currentLapNum ? ` · lap ${p.currentLapNum}${s.session && s.session.totalLaps ? ` of ${s.session.totalLaps}` : ''}` : ''}` : null;
         setText(live.state, on ? [where, call && call.action].filter(Boolean).join(' · ') || 'On track' : replaying ? 'Replay running' : 'Turn on UDP telemetry in the game');

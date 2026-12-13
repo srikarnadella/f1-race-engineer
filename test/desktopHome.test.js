@@ -5,10 +5,10 @@ const { open, raceSnapshots } = require('./helpers/dashboard');
 // The desktop app's Home (public/desktop.js): a landing page that fills the
 // window, with one way into each part of the app. window.undercut is the
 // app's bridge (desktop/preload.js); here a fake that answers like an idle PC.
-function fakeApi() {
-  const status = { version: '0.1.0', mode: 'live', replay: null, recording: null, settings: { httpPort: 8080, udpPort: 20777, share: false, phoneVoice: false }, pairUrl: null, addresses: [], clients: 1, dataDir: 'C:/data', analyzing: [] };
+function fakeApi({ replay = null, webDemo = false } = {}) {
+  const status = { version: '0.1.0', mode: replay ? 'replay' : 'live', replay, recording: null, settings: { httpPort: 8080, udpPort: 20777, share: false, phoneVoice: false }, pairUrl: null, addresses: [], clients: 1, dataDir: 'C:/data', analyzing: [] };
   const ok = async () => status;
-  return { status: ok, setSettings: ok, record: ok, stopRecording: ok, replay: ok, live: ok, captures: async () => [], analyze: ok, deleteCapture: ok, deleteSession: ok, showCapture: ok, openReport: ok, openDataFolder: ok, openInBrowser: ok, speech: { start: ok, stop: ok }, on: () => () => {} };
+  return { status: ok, setSettings: ok, record: ok, stopRecording: ok, replay: ok, live: ok, captures: async () => [], analyze: ok, deleteCapture: ok, deleteSession: ok, showCapture: ok, openReport: ok, openDataFolder: ok, openInBrowser: ok, speech: { start: ok, stop: ok }, on: () => () => {}, ...(webDemo ? { webDemo } : {}) };
 }
 const settle = () => new Promise((r) => setTimeout(r, 10));
 // Intervals the page starts, so a test can fire one by hand instead of waiting for it.
@@ -18,9 +18,9 @@ function recordIntervals(w, intervals) {
   w.setInterval = (fn, ms, ...a) => { const id = set(fn, ms, ...a); intervals.push({ id, fn, ms, cleared: false }); return id; };
   w.clearInterval = (id) => { const i = intervals.find((x) => x.id === id); if (i) i.cleared = true; clear(id); };
 }
-async function openApp(t, { storage = {} } = {}) {
+async function openApp(t, { storage = {}, api = {} } = {}) {
   const intervals = [];
-  const app = open(t, { storage, before: (w) => { w.undercut = fakeApi(); recordIntervals(w, intervals); } });
+  const app = open(t, { storage, before: (w) => { w.undercut = fakeApi(api); recordIntervals(w, intervals); } });
   await settle();
   const doc = app.window.document;
   const rail = doc.querySelector('.rail');
@@ -393,4 +393,15 @@ test('settings: "Import setups" picks the spreadsheet through the PC, shows what
   await settle();
   assert.match(note(), /not a spreadsheet/, 'a cancelled dialog changes nothing on screen');
   assert.deepStrictEqual(app.errors, []);
+});
+
+// The website's app demo (demo/?app) is a replay with no live game behind it: Back to live could only fail there.
+test('home: replaying, Back to live is offered in the app, but not in the web demo, which has no live game to go back to', async (t) => {
+  const backs = (app) => [...app.doc.querySelectorAll('button')].filter((b) => b.textContent === 'Back to live' && !b.hidden && !b.closest('[hidden]'));
+  const inApp = await openApp(t, { api: { replay: { label: 'the Barcelona race' } } });
+  assert.match(inApp.doc.querySelector('.home__status').textContent, /Replaying the Barcelona race/);
+  assert.strictEqual(backs(inApp).length, 1, 'the app');
+  const onWeb = await openApp(t, { api: { replay: { label: 'the Barcelona race' }, webDemo: true } });
+  assert.match(onWeb.doc.querySelector('.home__status').textContent, /Replaying the Barcelona race/);
+  assert.deepStrictEqual(backs(onWeb), [], 'the web demo');
 });
